@@ -204,6 +204,54 @@ export interface Audit8StepsResult {
   error?: string;
 }
 
+export interface LivePortalCheck {
+  name: string;
+  url: string;
+  category: 'oficial' | 'producto' | 'archivo' | 'territorio';
+  status: number | null;
+  ok: boolean;
+  latencyMs: number;
+  note: string;
+}
+
+export interface LiveResearchSnapshot {
+  fetchedAt: string;
+  fromCache: boolean;
+  orcid: {
+    canonicalId: string;
+    canonicalStatus: number | null;
+    canonicalName: string | null;
+    worksCount: number;
+    loopId: string | null;
+    isniDeclared: string;
+    researcherUrls: { name: string; url: string }[];
+    recentWorks: { title: string; type: string; year: string; doi: string | null }[];
+    discrepancyId: string;
+    discrepancyStatus: number | null;
+    discrepancyVerdict: string;
+  };
+  github: {
+    osoPanda1: { publicRepos: number; blog: string | null; status: number | null };
+    anubisVillasenor1: { publicRepos: number; blog: string | null; bio: string | null; status: number | null };
+    totalPublicRepos: number;
+    featuredRepos: {
+      owner: 'OsoPanda1' | 'AnubisVillasenor1';
+      name: string;
+      htmlUrl: string;
+      homepage: string | null;
+      language: string | null;
+      updatedAt: string;
+      description: string;
+    }[];
+  };
+  zenodo: {
+    status: number | null;
+    records: { doi: string; title: string; publicationDate: string; url: string }[];
+  };
+  portals: LivePortalCheck[];
+  realIntegrationNotes: string[];
+}
+
 async function req<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, {
     ...init,
@@ -279,5 +327,7 @@ export const governanceApi = {
       '/api/gov/v1/release/sign',
       { method: 'POST' }
     ),
+  getLiveResearch: (refresh = false) =>
+    req<LiveResearchSnapshot>(`/api/gov/v1/research/live${refresh ? '?refresh=1' : ''}`),
   exportUrl: () => '/api/gov/v1/export',
 };

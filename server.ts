@@ -47,6 +47,7 @@ import {
   type PolicyRule,
   type SkillId,
 } from './server/governanceEngine.ts';
+import { fetchLiveResearch } from './server/liveResearch.ts';
 
 const PORT = Number(process.env.PORT || 3000);
 const ai = new GoogleGenAI({
@@ -1856,6 +1857,18 @@ async function createApp() {
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
     res.setHeader('Content-Disposition', `attachment; filename="tamv-governance-vault-${new Date().toISOString().slice(0, 10)}.json"`);
     res.send(JSON.stringify(bundle, null, 2));
+  });
+
+  app.get('/api/gov/v1/research/live', async (req, res) => {
+    try {
+      const force = req.query.refresh === '1' || req.query.refresh === 'true';
+      const data = await fetchLiveResearch(force);
+      res.json(data);
+    } catch (err) {
+      res.status(502).json({
+        error: err instanceof Error ? err.message : 'No se pudo consultar la red pública en vivo.',
+      });
+    }
   });
 
   // Mount Vite in dev or serve dist in prod

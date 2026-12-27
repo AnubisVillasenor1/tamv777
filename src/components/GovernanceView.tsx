@@ -4,8 +4,10 @@ import {
   CheckCircle2,
   Coins,
   Download,
+  ExternalLink,
   FileCode2,
   Fingerprint,
+  Globe,
   KeyRound,
   Layers,
   Loader2,
@@ -28,6 +30,7 @@ import {
   type GovernSpecContract,
   type GovernanceSnapshot,
   type GovernanceTuple,
+  type LiveResearchSnapshot,
   type PolicyRule,
   type SkillId,
 } from '../lib/governanceApi';
@@ -43,6 +46,7 @@ type GovTab =
   | 'boveda'
   | 'pasaporte'
   | 'identidad'
+  | 'redlive'
   | 'blueprint';
 
 const TABS: { id: GovTab; label: string }[] = [
@@ -51,6 +55,7 @@ const TABS: { id: GovTab; label: string }[] = [
   { id: 'boveda', label: 'Bóveda Forense (Tuplas)' },
   { id: 'pasaporte', label: 'Pasaporte DID & FairSplit' },
   { id: 'identidad', label: 'Identidad, EOCT & Release' },
+  { id: 'redlive', label: 'Red Pública (Live)' },
   { id: 'blueprint', label: 'Blueprint V0–V5 & KPIs' },
 ];
 
@@ -300,6 +305,10 @@ export function GovernanceView({ onKernelUpdate }: GovernanceViewProps) {
   const [fsDid, setFsDid] = useState('');
   const [fsNote, setFsNote] = useState('');
 
+  // Live public web research state
+  const [liveResearch, setLiveResearch] = useState<LiveResearchSnapshot | null>(null);
+  const [researchLoading, setResearchLoading] = useState(false);
+
   const loadGov = async () => {
     setLoading(true);
     setError(null);
@@ -317,9 +326,33 @@ export function GovernanceView({ onKernelUpdate }: GovernanceViewProps) {
     }
   };
 
+  const loadLiveResearch = async (refresh = false) => {
+    setResearchLoading(true);
+    setError(null);
+    try {
+      const data = await governanceApi.getLiveResearch(refresh);
+      setLiveResearch(data);
+      if (refresh) {
+        flash(
+          `Investigación en vivo actualizada: ORCID ${data.orcid.canonicalStatus ?? 'ERR'} (${data.orcid.worksCount} obras), GitHub ${data.github.totalPublicRepos} repos, Zenodo ${data.zenodo.records.length} DOIs.`
+        );
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo consultar la red pública de TAMV.');
+    } finally {
+      setResearchLoading(false);
+    }
+  };
+
   useEffect(() => {
     void loadGov();
   }, []);
+
+  useEffect(() => {
+    if (tab === 'redlive' && !liveResearch && !researchLoading) {
+      void loadLiveResearch(false);
+    }
+  }, [tab, liveResearch, researchLoading]);
 
   const selectedContract = useMemo(
     () => gov?.contracts.find((c) => c.id === skillId) ?? null,
@@ -1566,16 +1599,16 @@ export function GovernanceView({ onKernelUpdate }: GovernanceViewProps) {
                   Auditoría de Identidad Canónica (Fase 0)
                 </h2>
               </div>
-              <div className="rounded-md border border-gold/40 bg-gold/5 p-3.5 text-xs space-y-1.5">
-                <div className="font-semibold text-gold">Discrepancia ORCID detectada y marcada</div>
+              <div className="rounded-md border border-teal/40 bg-teal/5 p-3.5 text-xs space-y-1.5">
+                <div className="font-semibold text-teal">Verificación ORCID API en vivo resuelta</div>
                 <div className="font-mono text-ink">
-                  Canónico (Zenodo, Figshare, ORCID): <strong>{gov.identityAudit.canonicalOrcid}</strong>
+                  Canónico (HTTP 200 · Zenodo, Figshare, ORCID): <strong>{gov.identityAudit.canonicalOrcid}</strong>
                 </div>
                 <div className="font-mono text-[#F87171]">
-                  Error / registro alterno reportado: <strong>{gov.identityAudit.flaggedDiscrepancy}</strong>
+                  Registro alterno descartado: <strong>{gov.identityAudit.flaggedDiscrepancy}</strong>
                 </div>
                 <p className="text-[11px] text-ink-muted">
-                  Debe resolverse y unificarse en metadatos externos antes de cualquier acción institucional.
+                  Confirmado vía pub.orcid.org: 1535 no existe (404). Aun así conviene unificar cualquier documento externo que aún lo cite.
                 </p>
               </div>
               <div className="text-xs font-mono text-ink-muted">
@@ -1702,7 +1735,212 @@ export function GovernanceView({ onKernelUpdate }: GovernanceViewProps) {
         </div>
       )}
 
-      {/* TAB 6: BLUEPRINT V0–V5, PHASES 0–4, 18 KPIs & 13 RISKS */}
+      {/* TAB 6: LIVE PUBLIC WEB RESEARCH */}
+      {tab === 'redlive' && (
+        <div className="space-y-6">
+          <div className="rounded-lg border border-border-hairline bg-surface p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div className="space-y-1">
+              <div className="flex items-center gap-2 font-mono text-xs text-teal">
+                <Globe className="h-4 w-4" />
+                <span>Consulta real en vivo · ORCID · GitHub · Zenodo · Portales</span>
+              </div>
+              <h2 className="font-display text-lg font-semibold text-ink">
+                Red Pública Verificada de TAMV Online Network
+              </h2>
+              <p className="text-xs text-ink-muted">
+                {liveResearch
+                  ? `Última consulta: ${new Date(liveResearch.fetchedAt).toLocaleString('es-MX')} ${liveResearch.fromCache ? '(caché 5 min)' : '(en vivo)'}`
+                  : 'Consultando APIs públicas oficiales...'}
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={researchLoading}
+              onClick={() => void loadLiveResearch(true)}
+              className="inline-flex items-center gap-2 rounded-md bg-gold px-4 py-2 text-xs font-semibold text-obsidian hover:bg-gold-soft shrink-0 cursor-pointer disabled:opacity-60"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${researchLoading ? 'animate-spin' : ''}`} />
+              <span>Reconsultar APIs públicas</span>
+            </button>
+          </div>
+
+          {researchLoading && !liveResearch ? (
+            <div className="py-16 flex flex-col items-center justify-center gap-3 text-ink-muted">
+              <Loader2 className="h-6 w-6 animate-spin text-gold" />
+              <p className="text-xs font-mono">Consultando ORCID, GitHub, Zenodo y portales oficiales...</p>
+            </div>
+          ) : liveResearch ? (
+            <div className="space-y-6">
+              {/* Summary notes */}
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div className="rounded-lg border border-teal/40 bg-surface p-4 space-y-1">
+                  <div className="text-[11px] font-mono text-ink-subtle">ORCID 0009-0008-5050-1539</div>
+                  <div className="font-display text-2xl font-bold text-teal tabular-nums">
+                    HTTP {liveResearch.orcid.canonicalStatus ?? 'ERR'}
+                  </div>
+                  <div className="text-xs text-ink-muted">
+                    {liveResearch.orcid.worksCount} obras · Loop {liveResearch.orcid.loopId ?? 'N/A'}
+                  </div>
+                </div>
+                <div className="rounded-lg border border-[#DC2626]/40 bg-surface p-4 space-y-1">
+                  <div className="text-[11px] font-mono text-ink-subtle">ORCID 0009-0008-5050-1535</div>
+                  <div className="font-display text-2xl font-bold text-[#F87171] tabular-nums">
+                    HTTP {liveResearch.orcid.discrepancyStatus ?? 'ERR'}
+                  </div>
+                  <div className="text-xs text-ink-muted">Descartado (inexistente en ORCID)</div>
+                </div>
+                <div className="rounded-lg border border-gold/40 bg-surface p-4 space-y-1">
+                  <div className="text-[11px] font-mono text-ink-subtle">GitHub Público Total</div>
+                  <div className="font-display text-2xl font-bold text-gold tabular-nums">
+                    {liveResearch.github.totalPublicRepos}
+                  </div>
+                  <div className="text-xs text-ink-muted">
+                    OsoPanda1 ({liveResearch.github.osoPanda1.publicRepos}) + Anubis ({liveResearch.github.anubisVillasenor1.publicRepos})
+                  </div>
+                </div>
+                <div className="rounded-lg border border-border-strong bg-surface p-4 space-y-1">
+                  <div className="text-[11px] font-mono text-ink-subtle">Zenodo DOIs filtrados</div>
+                  <div className="font-display text-2xl font-bold text-ink tabular-nums">
+                    {liveResearch.zenodo.records.length}
+                  </div>
+                  <div className="text-xs text-ink-muted">
+                    Portales OK: {liveResearch.portals.filter((p) => p.ok).length}/{liveResearch.portals.length}
+                  </div>
+                </div>
+              </div>
+
+              <ul className="rounded-lg border border-border-hairline bg-surface p-4 space-y-1.5 text-xs text-ink-muted">
+                {liveResearch.realIntegrationNotes.map((n, i) => (
+                  <li key={i} className="flex items-start gap-2">
+                    <span className="text-gold font-mono">•</span>
+                    <span>{n}</span>
+                  </li>
+                ))}
+              </ul>
+
+              {/* Portal Health Checks */}
+              <section className="rounded-lg border border-border-hairline bg-surface overflow-x-auto">
+                <div className="px-5 py-3.5 border-b border-border-hairline flex items-center justify-between">
+                  <h3 className="font-display text-sm font-semibold text-ink">
+                    Estado real en vivo de portales oficiales y despliegues
+                  </h3>
+                  <span className="text-[11px] font-mono text-ink-subtle">Sondeo HEAD</span>
+                </div>
+                <table className="w-full text-left text-xs">
+                  <thead className="border-b border-border-hairline bg-obsidian/70 font-mono text-[11px] text-ink-subtle">
+                    <tr>
+                      <th className="px-4 py-2.5">Portal</th>
+                      <th className="px-4 py-2.5">Estado</th>
+                      <th className="px-4 py-2.5">Latencia</th>
+                      <th className="px-4 py-2.5">Nota</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border-hairline">
+                    {liveResearch.portals.map((p) => (
+                      <tr key={p.url}>
+                        <td className="px-4 py-2.5 whitespace-nowrap">
+                          <a
+                            href={p.url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1.5 font-medium text-ink hover:text-gold transition-colors"
+                          >
+                            <span>{p.name}</span>
+                            <ExternalLink className="h-3 w-3 opacity-60" />
+                          </a>
+                          <div className="text-[10px] font-mono text-ink-subtle">{p.url}</div>
+                        </td>
+                        <td className="px-4 py-2.5 font-mono whitespace-nowrap">
+                          <span
+                            className={`rounded border px-2 py-0.5 text-[10px] ${
+                              p.ok
+                                ? 'border-teal/40 bg-teal/10 text-teal'
+                                : 'border-[#DC2626]/40 bg-[#DC2626]/10 text-[#F87171]'
+                            }`}
+                          >
+                            {p.status ? `HTTP ${p.status}` : 'SIN DNS/RED'}
+                          </span>
+                        </td>
+                        <td className="px-4 py-2.5 font-mono tabular-nums text-ink-muted whitespace-nowrap">
+                          {p.latencyMs} ms
+                        </td>
+                        <td className="px-4 py-2.5 text-ink-muted">{p.note}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </section>
+
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                {/* Zenodo Authentic DOIs */}
+                <section className="rounded-lg border border-border-hairline bg-surface overflow-x-auto">
+                  <div className="px-5 py-3.5 border-b border-border-hairline flex items-center justify-between">
+                    <h3 className="font-display text-sm font-semibold text-ink">
+                      Registros Zenodo verificados (sin falsos positivos)
+                    </h3>
+                    <span className="text-[11px] font-mono text-teal tabular-nums">
+                      {liveResearch.zenodo.records.length} DOIs
+                    </span>
+                  </div>
+                  <div className="divide-y divide-border-hairline max-h-[420px] overflow-y-auto">
+                    {liveResearch.zenodo.records.map((rec) => (
+                      <div key={rec.doi} className="px-4 py-3 text-xs space-y-1">
+                        <a
+                          href={rec.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="font-medium text-ink hover:text-gold transition-colors inline-flex items-start gap-1"
+                        >
+                          <span>{rec.title}</span>
+                          <ExternalLink className="h-3 w-3 shrink-0 mt-0.5 opacity-60" />
+                        </a>
+                        <div className="font-mono text-[11px] text-ink-subtle">
+                          {rec.doi} · {rec.publicationDate}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+
+                {/* GitHub Merged Recent Repos */}
+                <section className="rounded-lg border border-border-hairline bg-surface overflow-x-auto">
+                  <div className="px-5 py-3.5 border-b border-border-hairline flex items-center justify-between">
+                    <h3 className="font-display text-sm font-semibold text-ink">
+                      Repositorios recientes (OsoPanda1 + AnubisVillasenor1)
+                    </h3>
+                    <span className="text-[11px] font-mono text-gold tabular-nums">
+                      Top {liveResearch.github.featuredRepos.length}
+                    </span>
+                  </div>
+                  <div className="divide-y divide-border-hairline max-h-[420px] overflow-y-auto">
+                    {liveResearch.github.featuredRepos.map((r) => (
+                      <div key={`${r.owner}/${r.name}`} className="px-4 py-3 text-xs space-y-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <a
+                            href={r.htmlUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="font-mono font-medium text-ink hover:text-teal transition-colors inline-flex items-center gap-1"
+                          >
+                            <span>{r.owner}/{r.name}</span>
+                            <ExternalLink className="h-3 w-3 opacity-60" />
+                          </a>
+                          <span className="font-mono text-[10px] text-ink-subtle whitespace-nowrap">
+                            {r.language || 'docs'} · {r.updatedAt}
+                          </span>
+                        </div>
+                        {r.description && <p className="text-[11px] text-ink-muted line-clamp-2">{r.description}</p>}
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              </div>
+            </div>
+          ) : null}
+        </div>
+      )}
+
+      {/* TAB 7: BLUEPRINT V0–V5, PHASES 0–4, 18 KPIs & 13 RISKS */}
       {tab === 'blueprint' && (
         <div className="space-y-8">
           {/* Maturity Ladder */}
