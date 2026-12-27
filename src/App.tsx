@@ -11,6 +11,7 @@ import { GovernanceView } from './components/GovernanceView';
 import { DriveView } from './components/DriveView';
 import { ArchiveHubView } from './components/ArchiveHubView';
 import { GlobalSearchModal } from './components/GlobalSearchModal';
+import { ProfileAuditView } from './components/ProfileAuditView';
 import { syncLiveGitHub } from './lib/githubSync';
 import { kernelApi, type LiveKernelState } from './lib/runtimeApi';
 import type { TamvDataset } from './types';
@@ -115,7 +116,9 @@ export default function App() {
       )}
 
       <main className="flex-1">
-        {section === 'archivo' ? (
+        {section === 'auditoria' ? (
+          <ProfileAuditView />
+        ) : section === 'archivo' ? (
           <ArchiveHubView
             data={INITIAL_DATA}
             profiles={profiles}
