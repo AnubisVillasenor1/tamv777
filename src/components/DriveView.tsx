@@ -234,11 +234,36 @@ export function DriveView({ kernel, onKernelUpdate, onNavigate }: DriveViewProps
       setUser(res.user);
       setToken(res.accessToken);
       setNeedsAuth(false);
-    } catch (err) {
+    } catch (err: unknown) {
       console.error('Drive login error:', err);
-      setAuthNotice(
-        'El inicio de sesión fue cancelado o bloqueado. Permite ventanas emergentes e inténtalo de nuevo.'
-      );
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String((err as { code?: unknown }).code || '')
+          : '';
+      const rawMessage = err instanceof Error ? err.message : '';
+
+      if (code === 'auth/popup-blocked') {
+        setAuthNotice(
+          'El navegador bloqueó la ventana emergente de Google. Habilita las ventanas emergentes para este sitio e inténtalo de nuevo.'
+        );
+      } else if (code === 'auth/unauthorized-domain') {
+        setAuthNotice(
+          `Este dominio (${window.location.hostname}) no está autorizado en Firebase Auth (${code}). Agrégalo en los dominios autorizados del proyecto.`
+        );
+      } else if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+        setAuthNotice(
+          `La ventana de Google se cerró antes de completar la autorización (${code}). Si viste una advertencia de permisos o no elegiste cuenta, vuelve a intentarlo.`
+        );
+      } else if (code === 'auth/operation-not-allowed') {
+        setAuthNotice(
+          `El proveedor de Google no está habilitado en Firebase Authentication (${code}).`
+        );
+      } else {
+        const detail = [code, rawMessage].filter(Boolean).join(' · ');
+        setAuthNotice(
+          `No se pudo completar el inicio de sesión con Google Drive${detail ? ` (${detail})` : ''}.`
+        );
+      }
     } finally {
       setIsLoggingIn(false);
     }

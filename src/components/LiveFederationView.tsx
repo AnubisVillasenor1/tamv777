@@ -1,10 +1,14 @@
 import { useEffect, useState } from 'react';
 import { Lock, RotateCcw, Send, ShieldCheck, ZapOff } from 'lucide-react';
 import { kernelApi, type LiveKernelState } from '../lib/runtimeApi';
+import type { LiveNavSection } from './TopBar';
+import { Heptafederation3D } from './topology3d/Heptafederation3D';
 
 interface LiveFederationViewProps {
   kernel: LiveKernelState;
   onKernelUpdate: (next: LiveKernelState) => void;
+  onNavigate?: (section: LiveNavSection) => void;
+  repoCount?: number;
 }
 
 const DEFAULT_CONTRACT = JSON.stringify(
@@ -21,7 +25,12 @@ const DEFAULT_CONTRACT = JSON.stringify(
   2
 );
 
-export function LiveFederationView({ kernel, onKernelUpdate }: LiveFederationViewProps) {
+export function LiveFederationView({
+  kernel,
+  onKernelUpdate,
+  onNavigate = () => {},
+  repoCount = 163,
+}: LiveFederationViewProps) {
   const [message, setMessage] = useState('Paquete operativo de prueba MD-X4');
   const [nodeFeedback, setNodeFeedback] = useState<{ fed: string; ok: boolean; text: string } | null>(null);
   const [busyNode, setBusyNode] = useState<string | null>(null);
@@ -145,6 +154,18 @@ export function LiveFederationView({ kernel, onKernelUpdate }: LiveFederationVie
           </div>
         )}
       </div>
+
+      {/* Live 3D Heptafederation Packet Flow */}
+      <Heptafederation3D
+        kernel={kernel}
+        activeRun={kernel.ejecuciones[0] ?? null}
+        running={busyNode !== null}
+        nowMs={nowMs}
+        repoCount={repoCount}
+        onNavigate={onNavigate}
+        onKernelUpdate={onKernelUpdate}
+        compact
+      />
 
       {/* Live 7-Node Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">

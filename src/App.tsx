@@ -6,6 +6,7 @@ import { LiveEcosystemView } from './components/LiveEcosystemView';
 import { IsabellaView } from './components/IsabellaView';
 import { RdmTosView } from './components/RdmTosView';
 import { LiveFederationView } from './components/LiveFederationView';
+import { HyperCoreView } from './components/HyperCoreView';
 import { DriveView } from './components/DriveView';
 import { ArchiveHubView } from './components/ArchiveHubView';
 import { GlobalSearchModal } from './components/GlobalSearchModal';
@@ -158,7 +159,15 @@ export default function App() {
               <RdmTosView kernel={kernel} onKernelUpdate={setKernel} />
             )}
             {section === 'federacion' && (
-              <LiveFederationView kernel={kernel} onKernelUpdate={setKernel} />
+              <LiveFederationView
+                kernel={kernel}
+                onKernelUpdate={setKernel}
+                onNavigate={setSection}
+                repoCount={repos.length}
+              />
+            )}
+            {section === 'hypercore' && (
+              <HyperCoreView onKernelUpdate={setKernel} />
             )}
             {section === 'drive' && (
               <DriveView

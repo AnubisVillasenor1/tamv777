@@ -1,12 +1,17 @@
-import type { LiveFederationNode, LivePipelineRun } from '../lib/runtimeApi';
+import { useState } from 'react';
+import type { LiveFederationNode, LiveKernelState, LivePipelineRun } from '../lib/runtimeApi';
 import type { LiveNavSection } from './TopBar';
+import { Heptafederation3D } from './topology3d/Heptafederation3D';
 
 interface LiveTopologyGraphProps {
+  kernel: LiveKernelState;
   nodes: LiveFederationNode[];
   activeRun: LivePipelineRun | null;
   running: boolean;
   nowMs: number;
+  repoCount?: number;
   onNavigate: (section: LiveNavSection) => void;
+  onKernelUpdate?: (next: LiveKernelState) => void;
 }
 
 const PIPELINE_STAGES: {
@@ -25,12 +30,16 @@ const PIPELINE_STAGES: {
 ];
 
 export function LiveTopologyGraph({
+  kernel,
   nodes,
   activeRun,
   running,
   nowMs,
+  repoCount = 163,
   onNavigate,
+  onKernelUpdate,
 }: LiveTopologyGraphProps) {
+  const [viewMode, setViewMode] = useState<'3d' | '2d'>('3d');
   const stepMap = new Map(activeRun?.traza.map((t) => [t.etapa, t.estado]) ?? []);
 
   const nodeColor = (state: LiveFederationNode['estado']) => {
@@ -48,23 +57,71 @@ export function LiveTopologyGraph({
 
   return (
     <div className="rounded-lg border border-border-hairline bg-surface p-4 sm:p-5 space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-        <div className="font-display text-sm font-semibold text-ink">
-          Topología viva: cadena causal y paquetes F1–F7
+      <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
+        <div className="space-y-0.5">
+          <div className="font-display text-sm font-semibold text-ink">
+            Topología viva: cadena causal, Heptafederación y todos los sistemas
+          </div>
+          <div className="text-[11px] text-ink-subtle font-mono">
+            5 etapas causales · 7 federaciones · 14 runtimes duales · 24 subsistemas TRKI · Drive · GitHub · TSLEP/1
+          </div>
         </div>
-        <div className="flex flex-wrap items-center gap-4 font-mono text-[11px] text-ink-subtle">
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-2 w-2 rounded-full bg-teal" /> cerrado / ok
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-2 w-2 rounded-full bg-[#F59E0B]" /> semiabierto
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-2 w-2 rounded-full bg-[#F87171]" /> abierto / bloqueado
-          </span>
+
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="hidden sm:flex flex-wrap items-center gap-3 font-mono text-[11px] text-ink-subtle">
+            <span>Teal: cerrado / ok</span>
+            <span aria-hidden="true">·</span>
+            <span>Ámbar: semiabierto</span>
+            <span aria-hidden="true">·</span>
+            <span>Rojo: abierto / bloqueado</span>
+          </div>
+
+          <div
+            role="tablist"
+            aria-label="Modo de visualización de topología"
+            className="inline-flex items-center rounded-md border border-border-hairline bg-obsidian p-0.5"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={viewMode === '3d'}
+              onClick={() => setViewMode('3d')}
+              className={`rounded px-2.5 py-1 text-[11px] font-medium whitespace-nowrap cursor-pointer transition-colors ${
+                viewMode === '3d'
+                  ? 'bg-gold text-obsidian'
+                  : 'text-ink-muted hover:text-ink'
+              }`}
+            >
+              3D Interactivo
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={viewMode === '2d'}
+              onClick={() => setViewMode('2d')}
+              className={`rounded px-2.5 py-1 text-[11px] font-medium whitespace-nowrap cursor-pointer transition-colors ${
+                viewMode === '2d'
+                  ? 'bg-gold text-obsidian'
+                  : 'text-ink-muted hover:text-ink'
+              }`}
+            >
+              2D Esquemático
+            </button>
+          </div>
         </div>
       </div>
 
+      {viewMode === '3d' ? (
+        <Heptafederation3D
+          kernel={kernel}
+          activeRun={activeRun}
+          running={running}
+          nowMs={nowMs}
+          repoCount={repoCount}
+          onNavigate={onNavigate}
+          onKernelUpdate={onKernelUpdate}
+        />
+      ) : (
       <div className="overflow-hidden rounded-md border border-border-hairline/70 bg-obsidian">
         <svg
           viewBox="0 0 960 310"
@@ -296,6 +353,7 @@ export function LiveTopologyGraph({
           })}
         </svg>
       </div>
+      )}
     </div>
   );
 }

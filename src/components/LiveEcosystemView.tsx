@@ -247,13 +247,16 @@ export function LiveEcosystemView({
         </div>
       </section>
 
-      {/* Animated Live Topology Graph */}
+      {/* Animated Live Topology Graph (3D Interactivo / 2D Esquemático) */}
       <LiveTopologyGraph
+        kernel={kernel}
         nodes={kernel.nodos}
         activeRun={activeRun}
         running={running}
         nowMs={nowMs}
+        repoCount={repoCount}
         onNavigate={onNavigate}
+        onKernelUpdate={onKernelUpdate}
       />
 
       {/* Main Live Causal Pipeline Runner */}

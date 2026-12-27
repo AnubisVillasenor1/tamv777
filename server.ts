@@ -28,6 +28,19 @@ import {
   type RdmRole,
   type TamvRuntimeState,
 } from './server/kernel.ts';
+import { TslepEngine, type SecureLatentEnvelope, type TslepModality } from './server/tslep.ts';
+import {
+  HaalEngine,
+  type DualityMode,
+  type EmergencyPlan,
+  type FederationId,
+  type IsolationLevel,
+  type SignedF1PolicyDecision,
+} from './server/haal.ts';
+import {
+  TrkiCryptoAndGovernance,
+  type TamvIwEnvelope,
+} from './server/trkiCrypto.ts';
 
 const PORT = Number(process.env.PORT || 3000);
 const ai = new GoogleGenAI({
@@ -36,6 +49,11 @@ const ai = new GoogleGenAI({
 });
 
 let state: TamvRuntimeState = loadState();
+const tslep = new TslepEngine();
+const haal = new HaalEngine(tslep);
+const trki = new TrkiCryptoAndGovernance(
+  haal.getRuntimes().map((r) => ({ id: r.id, federationId: r.federationId }))
+);
 
 function persist() {
   saveState(state);
@@ -1221,6 +1239,407 @@ async function createApp() {
     persist();
 
     res.status(201).json({ run, state: buildPublicState() });
+  });
+
+  // ── ISABELLA HYPER CORE TURBO · HAAL V3.2 & TSLEP/1 ──
+  app.get('/api/haal/v1/state', (_req, res) => {
+    res.json(haal.getStateSnapshot());
+  });
+
+  app.get('/api/haal/v1/capabilities', (_req, res) => {
+    res.json(haal.detectCapabilities());
+  });
+
+  app.get('/api/haal/v1/backends', (_req, res) => {
+    res.json({ backends: haal.getBackends(), models: haal.getModels() });
+  });
+
+  app.get('/api/haal/v1/runtimes', (_req, res) => {
+    res.json({ runtimes: haal.getRuntimes() });
+  });
+
+  app.post('/api/haal/v1/runtimes/:id/mode', (req, res) => {
+    const modeRaw = String(req.body?.mode || 'INDEPENDENT');
+    const mode: DualityMode = modeRaw === 'DUAL' ? 'DUAL' : 'INDEPENDENT';
+    const updated = haal.setRuntimeDualityMode(req.params.id, mode);
+    if (!updated) {
+      res.status(404).json({ error: `Runtime ${req.params.id} no encontrado.` });
+      return;
+    }
+    appendReceipt(state, {
+      actor: 'HyperCore Scheduler',
+      federation: updated.federationId,
+      action: 'haal:runtime_mode',
+      kind: 'federacion',
+      payloadSummary: `${updated.id} → modo ${mode}`,
+    });
+    persist();
+    res.json({ runtime: updated, haal: haal.getStateSnapshot(), state: buildPublicState() });
+  });
+
+  app.post('/api/haal/v1/policy/issue', (req, res) => {
+    const { orgId, federationId, runtimeId, modelId, action, ttlSeconds } = req.body ?? {};
+    const fedRaw = String(federationId || 'F2');
+    if (!['F1', 'F2', 'F3', 'F4', 'F5', 'F6', 'F7'].includes(fedRaw)) {
+      res.status(400).json({ error: 'federationId inválido (debe ser F1–F7).' });
+      return;
+    }
+    const issued = haal.issueF1PolicyToken({
+      orgId: String(orgId || 'rdm-nodo-cero'),
+      federationId: fedRaw as FederationId,
+      runtimeId: String(runtimeId || 'F2-A'),
+      modelId: String(modelId || 'tamv-policy-det'),
+      action: String(action || 'inference:execute'),
+      ttlSeconds: ttlSeconds ? Number(ttlSeconds) : 300,
+    });
+    if ('error' in issued) {
+      res.status(403).json(issued);
+      return;
+    }
+    appendReceipt(state, {
+      actor: 'F1-A:IdentityPolicy',
+      federation: 'F1',
+      action: 'f1:emitir_politica',
+      kind: 'gobernanza',
+      payloadSummary: `Token ${issued.decisionId} para ${issued.orgId}/${issued.runtimeId} (${issued.modelId})`,
+    });
+    persist();
+    res.status(201).json({ policyToken: issued, state: buildPublicState() });
+  });
+
+  app.post('/api/haal/v1/admit', (req, res) => {
+    const body = req.body ?? {};
+    const fedRaw = String(body.federationId || 'F2');
+    if (!['F1', 'F2', 'F3', 'F4', 'F5', 'F6', 'F7'].includes(fedRaw)) {
+      res.status(400).json({ error: 'federationId inválido.' });
+      return;
+    }
+    const result = haal.admitWorkload({
+      traceId: body.traceId ? String(body.traceId) : undefined,
+      orgId: String(body.orgId || 'rdm-nodo-cero'),
+      federationId: fedRaw as FederationId,
+      runtimeId: String(body.runtimeId || 'F2-A'),
+      modelId: String(body.modelId || 'tamv-policy-det'),
+      modelHashOverride: body.modelHashOverride ? String(body.modelHashOverride) : undefined,
+      policyToken: (body.policyToken as SignedF1PolicyDecision | null | undefined) ?? null,
+      requestedMemoryBytes: Number(body.requestedMemoryBytes || 32 * 1024 * 1024),
+      maxTokens: body.maxTokens ? Number(body.maxTokens) : undefined,
+      requiredIsolation: body.requiredIsolation as IsolationLevel | undefined,
+      forceGpuMissing: Boolean(body.forceGpuMissing),
+      weights: body.weights,
+    });
+    appendReceipt(state, {
+      actor: 'HAAL Admission Guard',
+      federation: fedRaw,
+      action: result.admitted ? 'haal:admitido' : 'haal:rechazado',
+      kind: 'gobernanza',
+      payloadSummary: `${result.evidenceId} · ${result.reason}`,
+    });
+    persist();
+    res.status(result.httpStatus).json({ result, haal: haal.getStateSnapshot(), state: buildPublicState() });
+  });
+
+  app.post('/api/haal/v1/release', (req, res) => {
+    const reservationId = String(req.body?.reservationId || '');
+    const rel = haal.releaseReservation(reservationId);
+    if (!rel.released) {
+      res.status(404).json({ error: 'Reserva no encontrada.' });
+      return;
+    }
+    appendReceipt(state, {
+      actor: 'HAAL Limits',
+      federation: rel.reservation?.federationId || 'F1',
+      action: 'haal:liberar',
+      kind: 'gobernanza',
+      payloadSummary: `Reserva ${reservationId} liberada en ${rel.reservation?.runtimeId}.`,
+    });
+    persist();
+    res.json({ released: true, haal: haal.getStateSnapshot(), state: buildPublicState() });
+  });
+
+  app.post('/api/haal/v1/decision', (req, res) => {
+    const out = haal.evaluateDecision(req.body ?? { mode: 'score', confidence: 0.5 });
+    res.status(out.ok ? 200 : 400).json(out);
+  });
+
+  app.post('/api/haal/v1/second-opinion', (req, res) => {
+    const { question, evidenceCount, simulateDisagreement } = req.body ?? {};
+    if (!question || typeof question !== 'string' || question.trim().length < 5) {
+      res.status(400).json({ error: 'Describe la afirmación o acción a contrastar.' });
+      return;
+    }
+    const result = haal.runSecondOpinion({
+      question,
+      evidenceCount: Number(evidenceCount ?? 0),
+      simulateDisagreement: Boolean(simulateDisagreement),
+    });
+    appendReceipt(state, {
+      actor: 'F2-A + F2-B + F7-A',
+      federation: 'F2',
+      action: 'haal:segunda_opinion',
+      kind: 'isabella',
+      payloadSummary: `${result.traceId} · acuerdo=${result.agreement} · F1=${result.f1GovernanceDecision.outcome}`,
+    });
+    persist();
+    res.json({ result, state: buildPublicState() });
+  });
+
+  app.post('/api/haal/v1/conformance', (_req, res) => {
+    const suite = haal.runConformanceSuite();
+    appendReceipt(state, {
+      actor: 'HAAL Conformance Suite',
+      federation: 'F7',
+      action: 'haal:conformidad_14',
+      kind: 'gobernanza',
+      payloadSummary: `Suite multiplataforma ejecutada: ${suite.passed}/${suite.total} aprobadas.`,
+    });
+    persist();
+    res.json({ suite, haal: haal.getStateSnapshot(), state: buildPublicState() });
+  });
+
+  app.post('/api/haal/v1/emergency', (req, res) => {
+    const allowed: EmergencyPlan[] = [
+      'NORMAL',
+      'PLAN_A_CPU_DEGRADED',
+      'PLAN_B_CLOUD_FAILOVER',
+      'PLAN_C_GOVERNANCE_FAILCLOSED',
+      'PLAN_D_COMPROMISE_ISOLATION',
+    ];
+    const plan = String(req.body?.plan || 'NORMAL') as EmergencyPlan;
+    if (!allowed.includes(plan)) {
+      res.status(400).json({ error: 'Plan de emergencia inválido.' });
+      return;
+    }
+    const out = haal.activateEmergencyPlan(plan);
+    appendReceipt(state, {
+      actor: 'HyperCore Recovery',
+      federation: 'F1',
+      action: `emergencia:${plan}`,
+      kind: 'gobernanza',
+      payloadSummary: out.detail,
+    });
+    persist();
+    res.json({ outcome: out, haal: haal.getStateSnapshot(), state: buildPublicState() });
+  });
+
+  app.post('/api/tslep/v1/seal', (req, res) => {
+    const body = req.body ?? {};
+    const sealed = tslep.sealEnvelope({
+      orgId: String(body.orgId || 'rdm-nodo-cero'),
+      sourceRuntime: String(body.sourceRuntime || 'F2-A'),
+      targetRuntime: String(body.targetRuntime || 'F7-A'),
+      federationId: String(body.federationId || 'F2'),
+      modality: (['TEXT', 'VISION', 'AUDIO', 'VIDEO', 'SPATIAL', 'MULTIMODAL'].includes(body.modality)
+        ? body.modality
+        : 'TEXT') as TslepModality,
+      plaintext: String(body.plaintext || ''),
+      modelId: String(body.modelId || 'rdm-embed-v1'),
+      modelVersion: String(body.modelVersion || '1.0.0'),
+      classification: body.classification || 'RESTRICTED',
+      maxMemoryBytes: body.maxMemoryBytes ? Number(body.maxMemoryBytes) : 64 * 1024,
+      ttlSeconds: body.ttlSeconds ? Number(body.ttlSeconds) : 300,
+      authorizedByF1: Boolean(body.authorizedByF1),
+    });
+    if (!sealed.ok) {
+      res.status(403).json(sealed);
+      return;
+    }
+    appendReceipt(state, {
+      actor: String(body.sourceRuntime || 'TSLEP/1'),
+      federation: String(body.federationId || 'F2'),
+      action: 'tslep:seal',
+      kind: 'gobernanza',
+      payloadSummary: `Sobre TSLEP/1 sellado (AES-256-GCM) hash=${sealed.envelope?.integrity.payloadHash.slice(0, 12)}…`,
+    });
+    persist();
+    res.status(201).json({ ...sealed, haal: haal.getStateSnapshot(), state: buildPublicState() });
+  });
+
+  app.post('/api/tslep/v1/open', (req, res) => {
+    const { envelope, expectedOrgId, expectedModelId, expectedModelVersion } = req.body ?? {};
+    const opened = tslep.openEnvelope({
+      envelope: envelope as SecureLatentEnvelope,
+      expectedOrgId: String(expectedOrgId || 'rdm-nodo-cero'),
+      expectedModelId: expectedModelId ? String(expectedModelId) : undefined,
+      expectedModelVersion: expectedModelVersion ? String(expectedModelVersion) : undefined,
+    });
+    res.status(opened.ok ? 200 : 403).json({ ...opened, haal: haal.getStateSnapshot() });
+  });
+
+  // ── TRKI Genesis V2.2 + Hardened HyperCore (H-01/02/03/08/09) + SSAC 1/14 ──
+  app.get('/api/trki/v1/state', (_req, res) => {
+    res.json({
+      metrics: trki.getHonestMetrics(),
+      ssac: trki.getSsacSnapshot(),
+    });
+  });
+
+  app.post('/api/trki/v1/pipeline/run', async (req, res) => {
+    const body = req.body ?? {};
+    // Principal identity comes from F1 server check (never blind arbitrary body actor!)
+    const f1Token = body.f1Token as SignedF1PolicyDecision | undefined;
+    let verifiedActorId = 'F1-VERIFIED:titular-tamv';
+    let tenantId = 'rdm-nodo-cero';
+    if (f1Token) {
+      const check = haal.verifyF1PolicyToken(f1Token, {
+        orgId: f1Token.orgId,
+        federationId: f1Token.federationId,
+        runtimeId: f1Token.runtimeId,
+        modelId: f1Token.modelId,
+      });
+      if (!check.ok) {
+        res.status(403).json({ error: check.reason });
+        return;
+      }
+      tenantId = f1Token.orgId;
+      verifiedActorId = `${f1Token.issuedBy}:${f1Token.decisionId}`;
+    }
+
+    const out = await trki.runGovernedPipeline({
+      tenantId,
+      actorId: verifiedActorId,
+      prompt: String(body.prompt || 'Evaluar solicitud territorial en Real del Monte'),
+      risk: (['low', 'medium', 'high', 'critical'].includes(body.risk) ? body.risk : 'low') as
+        | 'low'
+        | 'medium'
+        | 'high'
+        | 'critical',
+      deadlineMs: Number(body.deadlineMs || 1200),
+      consentGranted: body.consentGranted !== false,
+      inputPolicyAllow: body.inputPolicyAllow !== false,
+      simulateHangingAdapter: Boolean(body.simulateHangingAdapter),
+      simulateVerifierFail: Boolean(body.simulateVerifierFail),
+      evidenceCount: body.evidenceCount !== undefined ? Number(body.evidenceCount) : 2,
+    });
+    appendReceipt(state, {
+      actor: verifiedActorId,
+      federation: 'F4',
+      action: `hypercore:${out.code.toLowerCase()}`,
+      kind: 'gobernanza',
+      payloadSummary: `${out.traceId} · mode=${out.mode} · cacheHit=${out.cacheHit} · ${out.reason}`,
+    });
+    persist();
+    res.status(out.httpStatus).json({
+      result: out,
+      metrics: trki.getHonestMetrics(),
+      state: buildPublicState(),
+    });
+  });
+
+  app.post('/api/trki/v1/cache/bump-consent', (_req, res) => {
+    const epoch = trki.bumpConsentEpoch();
+    appendReceipt(state, {
+      actor: 'CROWN F1',
+      federation: 'F1',
+      action: 'cache:invalidar_consent',
+      kind: 'gobernanza',
+      payloadSummary: `Consentimiento epoch → ${epoch}. Caché gobernada invalidada.`,
+    });
+    persist();
+    res.json({ consentEpoch: epoch, metrics: trki.getHonestMetrics(), state: buildPublicState() });
+  });
+
+  app.post('/api/trki/v1/watermark/seal', (req, res) => {
+    const { payload, policyToken, spoofActorAttempt } = req.body ?? {};
+    // Fixes TRKI V2.2 weakness #2: NEVER accept arbitrary caller actorId!
+    let verifiedActorId: string | null = null;
+    let tenantId = 'rdm-nodo-cero';
+    if (!spoofActorAttempt && policyToken) {
+      const tok = policyToken as SignedF1PolicyDecision;
+      const check = haal.verifyF1PolicyToken(tok, {
+        orgId: tok.orgId,
+        federationId: tok.federationId,
+        runtimeId: tok.runtimeId,
+        modelId: tok.modelId,
+      });
+      if (check.ok) {
+        verifiedActorId = `${tok.issuedBy}:${tok.orgId}`;
+        tenantId = tok.orgId;
+      }
+    }
+    const sealed = trki.sealWatermark({
+      verifiedActorId,
+      tenantId,
+      payload: String(payload || 'Documento verificado TAMV TRKI Genesis V2.2'),
+    });
+    if (!sealed.ok) {
+      res.status(403).json(sealed);
+      return;
+    }
+    appendReceipt(state, {
+      actor: verifiedActorId || 'F1',
+      federation: 'F1',
+      action: 'tamv_iw:seal_ed25519',
+      kind: 'gobernanza',
+      payloadSummary: `${sealed.envelope?.watermarkId} · SHA-512 ${sealed.envelope?.artifactHashSha512.slice(0, 12)}…`,
+    });
+    persist();
+    res.status(201).json({ ...sealed, state: buildPublicState() });
+  });
+
+  app.post('/api/trki/v1/watermark/verify', (req, res) => {
+    const env = req.body?.envelope as TamvIwEnvelope;
+    const verified = trki.verifyWatermark(env);
+    res.status(verified.valid ? 200 : 403).json(verified);
+  });
+
+  app.post('/api/trki/v1/ssac/compromise', (req, res) => {
+    const survivorId = String(req.body?.survivorId || 'F7-B');
+    const out = trki.simulateMassCompromise(survivorId);
+    appendReceipt(state, {
+      actor: 'SSAC 1/14 Monitor',
+      federation: 'F7',
+      action: 'ssac:supervivencia_1_14',
+      kind: 'gobernanza',
+      payloadSummary: out.detail,
+    });
+    persist();
+    res.json({ outcome: out, ssac: trki.getSsacSnapshot(), state: buildPublicState() });
+  });
+
+  app.post('/api/trki/v1/ssac/reintegrate', (req, res) => {
+    const { runtimeId, verifiedIntegrity } = req.body ?? {};
+    const out = trki.reintegrateRuntime(String(runtimeId || 'F1-A'), Boolean(verifiedIntegrity));
+    appendReceipt(state, {
+      actor: 'SSAC Recovery',
+      federation: 'F7',
+      action: 'ssac:reintegrar',
+      kind: 'gobernanza',
+      payloadSummary: out.reason,
+    });
+    persist();
+    res.json({ outcome: out, ssac: trki.getSsacSnapshot(), state: buildPublicState() });
+  });
+
+  app.post('/api/trki/v1/ssac/restore', (_req, res) => {
+    const out = trki.restoreAllSsac();
+    appendReceipt(state, {
+      actor: 'Titular TAMV',
+      federation: 'F7',
+      action: 'ssac:restaurar_14',
+      kind: 'gobernanza',
+      payloadSummary: out.detail,
+    });
+    persist();
+    res.json({ outcome: out, ssac: trki.getSsacSnapshot(), state: buildPublicState() });
+  });
+
+  app.get('/api/hypercore/catalog/export', (_req, res) => {
+    const catalogPath = path.resolve(process.cwd(), 'src/data/hypercoreCatalog.json');
+    const catalog = fs.existsSync(catalogPath) ? JSON.parse(fs.readFileSync(catalogPath, 'utf8')) : { areas: [], items: [] };
+    const bundle = {
+      schema: 'tamv.isabella.hypercore-turbo.haal-v3.2+trki-v2.2+ssac-4.0',
+      exportedAt: new Date().toISOString(),
+      haalSnapshot: haal.getStateSnapshot(),
+      trki: {
+        metrics: trki.getHonestMetrics(),
+        ssac: trki.getSsacSnapshot(),
+      },
+      catalog,
+    };
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="isabella-hypercore-trki-complete-${new Date().toISOString().slice(0, 10)}.json"`);
+    res.send(JSON.stringify(bundle, null, 2));
   });
 
   // Mount Vite in dev or serve dist in prod
