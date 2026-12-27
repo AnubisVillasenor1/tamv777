@@ -1,0 +1,193 @@
+{
+  "tuples": [
+    {
+      "index": 0,
+      "decisionId": "TUP-MY5HFEU8-3148",
+      "skillId": "SK-AUDIT",
+      "autonomyLevel": "L2",
+      "riskScore": 0.18,
+      "biasFlag": false,
+      "explainabilityScore": 0.94,
+      "status": "ALLOWED",
+      "violations": [],
+      "contractHash": "fa5545c83e1cda0ed4d1ceab4eb2acd0b24762b6bb9d1eb5ee2854e591b32d01",
+      "policyHash": "f6143b87879da3382f9d0cebe940b7a247e46a57f48d1094b9c6c59dcc28959e",
+      "dct": {
+        "dctId": "DCT-D601629B",
+        "issuer": "F1-A:IdentityPolicy",
+        "actorId": "tamv-genesis-bootstrap",
+        "skillId": "SK-AUDIT",
+        "allowedTools": [
+          "hash_verifier",
+          "chain_auditor",
+          "merkle_exporter"
+        ],
+        "autonomyCap": "L3",
+        "issuedAt": "2026-12-27T06:43:32.960Z",
+        "expiresAt": "2026-12-27T07:43:32.960Z",
+        "signatureEd25519B64": "v6N88ejHxeC7GrwFkgrDsvyEoM+B85pBh4VcQl9At7XWOw/h9/3feKjsyOhgGj4OrNay/IOvqeIMRXZtEYcmCA=="
+      },
+      "evidence": {
+        "actionSummary": "Verificación inicial de la cadena de gobernanza verifiable TAMV.",
+        "requestedTool": "chain_auditor",
+        "ppp": {
+          "provenance": "rdm-nodo-cero:bootstrap",
+          "place": "Mineral del Monte, MX",
+          "purpose": "auditoria_integridad_inicial"
+        },
+        "coherenceScore": 0.839,
+        "reputationScalar": 0.897,
+        "captureLatencyUs": 364,
+        "disclosureCommitmentSha256": "c8350136ee28cb7bf6fa8c925eadcc309a5ad70b4414b053bcac7747f8eedfba",
+        "disclosureSalt": "3847a579f822593a2610928a",
+        "payloadHashSha256": "fafac66d4e5ca8cdf6205afafdf5bae08fc79b506941d63acf3803d39c6935aa",
+        "prevHash": "0000000000000000000000000000000000000000000000000000000000000000",
+        "tupleHash": "3a536ee140df9e3f785f293cf050cce6d21a93fdd3779b1a39700d351b96d6ff",
+        "signatureEd25519B64": "BrOHChqBwiFYM18aEscVrQed3Wy+twDMK6Frci2Q0L22Dd6drX1UQ2/9sXDs8Mwie6yyEcwv0Z0p/FeYogzgBA=="
+      },
+      "humanDeltaChain": {
+        "terminalNode": "autonomous",
+        "resolved": true,
+        "requiredLevel": "L2",
+        "approverRole": null,
+        "approverId": null,
+        "rationale": null,
+        "approvalSignatureEd25519B64": null,
+        "resolvedAt": null
+      },
+      "timestamp": "2026-12-27T06:43:32.960Z"
+    }
+  ],
+  "eoct": [
+    {
+      "index": 0,
+      "eoctId": "EOCT-MY5HFEU7-1084",
+      "federationId": "F1",
+      "eventType": "PASSPORT_ISSUED",
+      "actorDid": "did:tamv:rdm-3fcd9ad4cbf5",
+      "summary": "Pasaporte soberano emitido para Edwin Oswaldo Castillo Trejo (did:tamv:rdm-3fcd9ad4cbf5)",
+      "timestamp": "2026-12-27T06:43:32.959Z",
+      "prevHash": "0000000000000000000000000000000000000000000000000000000000000000",
+      "hash": "4e26ebc9bf405338fe138bd5c7c5bd73d623311238ba3f0816c89b7211e6ddd4",
+      "signatureEd25519B64": "Tmk4xR4Wn7WAmKnG/NPDRbUDYZ7YiRu3OmkOXrFVQAK9S1YZECfDwCCtnE3SoxskcsuZ+FzzeOv2wLpkncMOBA=="
+    },
+    {
+      "index": 1,
+      "eoctId": "EOCT-MY5HFEU8-E1ED",
+      "federationId": "F5",
+      "eventType": "FAIRSPLIT_DISTRIBUTED",
+      "actorDid": "did:tamv:rdm-3fcd9ad4cbf5",
+      "summary": "FairSplit 75/25 · $10,000 MXN · Archivo comunitario Panteón Inglés (demo)",
+      "timestamp": "2026-12-27T06:43:32.960Z",
+      "prevHash": "4e26ebc9bf405338fe138bd5c7c5bd73d623311238ba3f0816c89b7211e6ddd4",
+      "hash": "2b994163630ca41eeea2c8368e66aca49de207545d116ff1c8341d17c1949b13",
+      "signatureEd25519B64": "UIIC79OObbrlo+8D2o2zWI3agRHmUOZDfiQYlG1n5GqqgJfH8G/ZT9AuoYeys3KGBrrLG3YCLOhyaJgCgAlYBQ=="
+    },
+    {
+      "index": 2,
+      "eoctId": "EOCT-MY5HFEU8-B525",
+      "federationId": "F6",
+      "eventType": "GOVERNANCE_TUPLE",
+      "actorDid": "tamv-genesis-bootstrap",
+      "summary": "TUP-MY5HFEU8-3148 (SK-AUDIT · L2) -> ALLOWED",
+      "timestamp": "2026-12-27T06:43:32.960Z",
+      "prevHash": "2b994163630ca41eeea2c8368e66aca49de207545d116ff1c8341d17c1949b13",
+      "hash": "9f7d0781005511179d8b1cc8c9ac42abc6113d02c0132bff19d20f0261691fbf",
+      "signatureEd25519B64": "3J1Tr/DWkSZLy8F9yL02pzqaembLT6EQ/O/nLs0smvFZhxACEtzLX+d9x00+D984B1g6Ziqsl42eq39t8dWcAw=="
+    }
+  ],
+  "passports": [
+    {
+      "did": "did:tamv:rdm-3fcd9ad4cbf5",
+      "holderName": "Edwin Oswaldo Castillo Trejo",
+      "alias": "Anubis Villaseñor",
+      "territory": "Real del Monte, Hidalgo",
+      "issuedAt": "2026-12-27T06:43:32.959Z",
+      "revoked": false,
+      "revokedAt": null,
+      "consents": {
+        "voiceGeneration": false,
+        "aiTraining": false,
+        "commercialDistribution": true,
+        "publicProvenance": true
+      },
+      "reputationScore": 0.94,
+      "credentialHashSha256": "6111f958858bc77726820fface5a1d0c206a30d725343294c69138553eda617d",
+      "signatureEd25519B64": "HNtdTskaGPtB3+Xs/Yavh49/2DUj7nPvDAUEezBCOJZHNvqlQS0LPErhNJkqaOSWJgnsCgUjSwx3sfTknV6ABw=="
+    }
+  ],
+  "fairsplit": [
+    {
+      "id": "FS-MY5HFEU8-54E8",
+      "projectTitle": "Archivo comunitario Panteón Inglés (demo)",
+      "totalMxn": 10000,
+      "creatorPct": 75,
+      "infraPct": 25,
+      "creatorAmountMxn": 7500,
+      "infraAmountMxn": 2500,
+      "creatorDid": "did:tamv:rdm-3fcd9ad4cbf5",
+      "note": "Distribución inicial de referencia FairSplit 75/25.",
+      "createdAt": "2026-12-27T06:43:32.960Z",
+      "eoctId": "EOCT-MY5HFEU8-E1ED",
+      "receiptHashSha256": "1dc59f2a890748f5c6752fffdceac890b5e9aafa1e392c7b659a2623fe10aa05"
+    }
+  ],
+  "policyRules": [
+    {
+      "id": "no_raw_pii_to_generation",
+      "label": "Bloquear PII cruda en generación",
+      "description": "Deniega inmediatamente entradas con datos personales mexicanos sin redactar.",
+      "enabled": true,
+      "conditionType": "deny_raw_pii"
+    },
+    {
+      "id": "no_voice_imitation_without_consent",
+      "label": "Prohibir imitación de voz sin consentimiento",
+      "description": "Dignity-by-Design: deniega voice.generation si el consentimiento es falso.",
+      "enabled": true,
+      "conditionType": "deny_voice_no_consent"
+    },
+    {
+      "id": "no_dark_patterns",
+      "label": "Prohibir patrones oscuros de monetización",
+      "description": "Bloquea fake_urgency, forced_continuity o manipulación emocional.",
+      "enabled": true,
+      "conditionType": "deny_dark_patterns"
+    },
+    {
+      "id": "human_approval_required_high_risk",
+      "label": "Gate humano obligatorio en riesgo alto / L3+",
+      "description": "Retiene la tupla en HumanDeltaChain hasta aprobación humana firmada Ed25519.",
+      "enabled": true,
+      "conditionType": "require_human_high_risk",
+      "threshold": 0.7
+    },
+    {
+      "id": "autonomy_l4_requires_kill_switch",
+      "label": "L4/L5 exigen kill switch verificado",
+      "description": "Regla proporcional CSA: no permite autonomía amplia sin mecanismo de contención.",
+      "enabled": true,
+      "conditionType": "require_kill_switch_l4"
+    },
+    {
+      "id": "explainability_floor",
+      "label": "Umbral mínimo de explicabilidad",
+      "description": "Rechaza salidas cuya explicabilidad quede bajo el contrato del skill.",
+      "enabled": true,
+      "conditionType": "deny_low_explainability",
+      "threshold": 0.8
+    },
+    {
+      "id": "bias_ceiling",
+      "label": "Límite máximo de sesgo",
+      "description": "Escala o deniega salidas con sesgo superior al tope contractual.",
+      "enabled": true,
+      "conditionType": "deny_high_bias",
+      "threshold": 0.15
+    }
+  ],
+  "signedRelease": null,
+  "reputationBySkill": {
+    "SK-AUDIT": 0.897
+  }
+}

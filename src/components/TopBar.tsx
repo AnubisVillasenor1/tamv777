@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Menu, RefreshCw, X } from 'lucide-react';
 
-export type LiveNavSection = 'ecosistema' | 'hypercore' | 'isabella' | 'rdm' | 'federacion' | 'drive' | 'archivo';
+export type LiveNavSection = 'ecosistema' | 'hypercore' | 'gobernanza' | 'isabella' | 'rdm' | 'federacion' | 'drive' | 'archivo';
 
 interface TopBarProps {
   activeSection: LiveNavSection;
@@ -13,6 +13,7 @@ interface TopBarProps {
 const NAV_ITEMS: { id: LiveNavSection; label: string }[] = [
   { id: 'ecosistema', label: 'Ecosistema' },
   { id: 'hypercore', label: 'HyperCore' },
+  { id: 'gobernanza', label: 'Gobernanza' },
   { id: 'isabella', label: 'Isabella IA' },
   { id: 'rdm', label: 'RDM-TOS' },
   { id: 'federacion', label: 'Federación' },
@@ -31,7 +32,7 @@ export function TopBar({ activeSection, onNavigate, onSync, syncing }: TopBarPro
 
   return (
     <header className="sticky top-0 z-40 border-b border-border-hairline bg-obsidian/92 backdrop-blur-md">
-      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-8 px-4 sm:px-6 lg:px-8">
+      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
         <button
           type="button"
           onClick={() => handleSelect('ecosistema')}
@@ -40,7 +41,7 @@ export function TopBar({ activeSection, onNavigate, onSync, syncing }: TopBarPro
           TAMV OS
         </button>
 
-        <nav aria-label="Navegación principal" className="hidden md:flex items-center gap-5">
+        <nav aria-label="Navegación principal" className="hidden md:flex items-center gap-3.5 lg:gap-5">
           {NAV_ITEMS.map((item) => {
             const active = activeSection === item.id;
             return (
@@ -48,7 +49,7 @@ export function TopBar({ activeSection, onNavigate, onSync, syncing }: TopBarPro
                 key={item.id}
                 type="button"
                 onClick={() => handleSelect(item.id)}
-                className={`relative py-2 text-sm font-medium whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                className={`relative py-2 text-[13px] font-medium whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
                   active ? 'text-ink' : 'text-ink-muted hover:text-ink'
                 }`}
               >

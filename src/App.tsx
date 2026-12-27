@@ -7,6 +7,7 @@ import { IsabellaView } from './components/IsabellaView';
 import { RdmTosView } from './components/RdmTosView';
 import { LiveFederationView } from './components/LiveFederationView';
 import { HyperCoreView } from './components/HyperCoreView';
+import { GovernanceView } from './components/GovernanceView';
 import { DriveView } from './components/DriveView';
 import { ArchiveHubView } from './components/ArchiveHubView';
 import { GlobalSearchModal } from './components/GlobalSearchModal';
@@ -168,6 +169,9 @@ export default function App() {
             )}
             {section === 'hypercore' && (
               <HyperCoreView onKernelUpdate={setKernel} />
+            )}
+            {section === 'gobernanza' && (
+              <GovernanceView onKernelUpdate={setKernel} />
             )}
             {section === 'drive' && (
               <DriveView

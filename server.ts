@@ -41,6 +41,12 @@ import {
   TrkiCryptoAndGovernance,
   type TamvIwEnvelope,
 } from './server/trkiCrypto.ts';
+import {
+  GovernanceEngine,
+  type AutonomyLevel,
+  type PolicyRule,
+  type SkillId,
+} from './server/governanceEngine.ts';
 
 const PORT = Number(process.env.PORT || 3000);
 const ai = new GoogleGenAI({
@@ -51,9 +57,11 @@ const ai = new GoogleGenAI({
 let state: TamvRuntimeState = loadState();
 const tslep = new TslepEngine();
 const haal = new HaalEngine(tslep);
+
 const trki = new TrkiCryptoAndGovernance(
   haal.getRuntimes().map((r) => ({ id: r.id, federationId: r.federationId }))
 );
+const gov = new GovernanceEngine();
 
 function persist() {
   saveState(state);
@@ -1639,6 +1647,214 @@ async function createApp() {
     };
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
     res.setHeader('Content-Disposition', `attachment; filename="isabella-hypercore-trki-complete-${new Date().toISOString().slice(0, 10)}.json"`);
+    res.send(JSON.stringify(bundle, null, 2));
+  });
+
+  // =========================================================================
+  // TAMV GOVERNABLE INTELLIGENCE LAYER (9 Contracts / Policy Compiler / Tuples / EOCT / DID / FairSplit)
+  // =========================================================================
+  app.get('/api/gov/v1/state', (_req, res) => {
+    res.json(gov.getSnapshot());
+  });
+
+  app.post('/api/gov/v1/evaluate', (req, res) => {
+    const b = req.body ?? {};
+    const out = gov.evaluateTuple({
+      skillId: (b.skillId || 'SK-CONTENT') as SkillId,
+      autonomyLevel: (b.autonomyLevel || 'L2') as AutonomyLevel,
+      riskScore: Number(b.riskScore ?? 0.25),
+      biasFlag: Boolean(b.biasFlag),
+      biasScore: typeof b.biasScore === 'number' ? b.biasScore : undefined,
+      explainabilityScore: Number(b.explainabilityScore ?? 0.9),
+      consentGranted: b.consentGranted !== false,
+      containsRawPii: Boolean(b.containsRawPii),
+      requestedTool: String(b.requestedTool || 'text_generator'),
+      externalNetwork: Boolean(b.externalNetwork),
+      capability: b.capability ? String(b.capability) : undefined,
+      monetizationStrategy: b.monetizationStrategy ? String(b.monetizationStrategy) : undefined,
+      killSwitchVerified: Boolean(b.killSwitchVerified),
+      humanApproved: Boolean(b.humanApproved),
+      approverRole: b.approverRole ? String(b.approverRole) : undefined,
+      approverId: b.approverId ? String(b.approverId) : undefined,
+      rationale: b.rationale ? String(b.rationale) : undefined,
+      actorId: String(b.actorId || 'creator-rdm'),
+      actionSummary: String(b.actionSummary || 'Evaluación contractual GovernSpec.'),
+      ppp: b.ppp,
+    });
+    const contractFed = gov.getContracts().find((c) => c.id === out.tuple.skillId)?.federationId ?? 'F1';
+    appendReceipt(state, {
+      actor: out.tuple.dct.actorId,
+      federation: contractFed,
+      action: `gov:${out.tuple.skillId.toLowerCase()}:${out.tuple.status.toLowerCase()}`,
+      kind: 'gobernanza',
+      payloadSummary: `${out.tuple.decisionId} (${out.tuple.autonomyLevel}) · EOCT ${out.eoct.eoctId} · ${out.tuple.evidence.captureLatencyUs} µs`,
+    });
+    persist();
+    res.status(out.tuple.status === 'DENIED' ? 403 : out.tuple.status === 'PENDING_HUMAN' ? 202 : 200).json({
+      ...out,
+      gov: gov.getSnapshot(),
+      state: buildPublicState(),
+    });
+  });
+
+  app.post('/api/gov/v1/gate/resolve', (req, res) => {
+    const b = req.body ?? {};
+    const out = gov.resolveHumanGate(
+      String(b.decisionId || ''),
+      Boolean(b.approve),
+      String(b.approverId || 'titular-tamv'),
+      String(b.approverRole || 'gobernanza'),
+      String(b.rationale || '')
+    );
+    if (!out.ok) {
+      res.status(400).json(out);
+      return;
+    }
+    appendReceipt(state, {
+      actor: String(b.approverId || 'titular-tamv'),
+      federation: 'F1',
+      action: b.approve ? 'gov:humandelta:aprobado' : 'gov:humandelta:rechazado',
+      kind: 'gobernanza',
+      payloadSummary: `HumanDeltaChain ${b.decisionId} resuelta (${b.approve ? 'APROBADA' : 'RECHAZADA'})`,
+    });
+    persist();
+    res.json({ ...out, gov: gov.getSnapshot(), state: buildPublicState() });
+  });
+
+  app.post('/api/gov/v1/policy', (req, res) => {
+    const rules = Array.isArray(req.body?.rules) ? (req.body.rules as PolicyRule[]) : [];
+    const policy = gov.updatePolicyRules(rules);
+    appendReceipt(state, {
+      actor: 'Dignity Policy Compiler',
+      federation: 'F1',
+      action: 'gov:policy_compiled',
+      kind: 'gobernanza',
+      payloadSummary: `Política recompilada: ${policy.activeRuleCount} reglas activas · hash=${policy.policyHash.slice(0, 12)}…`,
+    });
+    persist();
+    res.json({ policy, gov: gov.getSnapshot(), state: buildPublicState() });
+  });
+
+  app.post('/api/gov/v1/audit/:decisionId', (req, res) => {
+    const out = gov.auditDecision8Steps(req.params.decisionId);
+    if (!out.ok) {
+      res.status(404).json(out);
+      return;
+    }
+    appendReceipt(state, {
+      actor: 'BookPI Forensic Auditor',
+      federation: 'F6',
+      action: 'gov:audit_8_steps',
+      kind: 'gobernanza',
+      payloadSummary: `Reconstrucción forense ${req.params.decisionId}: ${out.allPassed ? '8/8 OK' : 'FALLO DETECTADO'}`,
+    });
+    persist();
+    res.json({ ...out, gov: gov.getSnapshot(), state: buildPublicState() });
+  });
+
+  app.post('/api/gov/v1/vault/tamper', (_req, res) => {
+    const out = gov.tamperLastTuple();
+    appendReceipt(state, {
+      actor: 'Simulador Auditoría',
+      federation: 'F6',
+      action: 'gov:vault_tamper_test',
+      kind: 'gobernanza',
+      payloadSummary: `Alteración simulada en tupla ${out.decisionId ?? 'N/A'} para verificar detección SHA-256 + Ed25519.`,
+    });
+    persist();
+    res.json({ ...out, gov: gov.getSnapshot(), state: buildPublicState() });
+  });
+
+  app.post('/api/gov/v1/vault/reset', (_req, res) => {
+    const govState = gov.resetLocalState();
+    appendReceipt(state, {
+      actor: 'Operador TAMV',
+      federation: 'F6',
+      action: 'gov:vault_reset_local',
+      kind: 'gobernanza',
+      payloadSummary: 'Bóveda local de gobernanza reiniciada con tupla semilla íntegra.',
+    });
+    persist();
+    res.json({ ok: true, gov: govState, state: buildPublicState() });
+  });
+
+  app.post('/api/gov/v1/passport/issue', (req, res) => {
+    const b = req.body ?? {};
+    const out = gov.issuePassport({
+      holderName: String(b.holderName || 'Creador TAMV').slice(0, 100),
+      alias: String(b.alias || 'Sin alias').slice(0, 80),
+      territory: String(b.territory || 'Mineral del Monte, Hidalgo').slice(0, 100),
+    });
+    appendReceipt(state, {
+      actor: out.passport.did,
+      federation: 'F1',
+      action: 'gov:did_passport_issued',
+      kind: 'gobernanza',
+      payloadSummary: `Pasaporte soberano emitido: ${out.passport.holderName} (${out.passport.did})`,
+    });
+    persist();
+    res.status(201).json({ ...out, gov: gov.getSnapshot(), state: buildPublicState() });
+  });
+
+  app.post('/api/gov/v1/passport/:did/consent', (req, res) => {
+    const out = gov.updatePassportConsent(req.params.did, req.body ?? {});
+    if (!out.ok) {
+      res.status(404).json(out);
+      return;
+    }
+    appendReceipt(state, {
+      actor: req.params.did,
+      federation: 'F1',
+      action: 'gov:did_consent_updated',
+      kind: 'gobernanza',
+      payloadSummary: `Consentimientos actualizados en ${req.params.did} (revocado=${out.passport?.revoked})`,
+    });
+    persist();
+    res.json({ ...out, gov: gov.getSnapshot(), state: buildPublicState() });
+  });
+
+  app.post('/api/gov/v1/fairsplit', (req, res) => {
+    const b = req.body ?? {};
+    const out = gov.recordFairSplit({
+      projectTitle: String(b.projectTitle || 'Proyecto colaborativo'),
+      totalMxn: Number(b.totalMxn || 0),
+      creatorPct: Number(b.creatorPct ?? 75),
+      creatorDid: String(b.creatorDid || 'did:tamv:rdm-nodo-cero'),
+      note: String(b.note || ''),
+    });
+    appendReceipt(state, {
+      actor: out.entry.creatorDid,
+      federation: 'F5',
+      action: 'gov:fairsplit_recorded',
+      kind: 'economia',
+      payloadSummary: `FairSplit ${out.entry.creatorPct}/${out.entry.infraPct} · $${out.entry.totalMxn.toLocaleString('es-MX')} MXN · ${out.entry.projectTitle}`,
+    });
+    persist();
+    res.status(201).json({ ...out, gov: gov.getSnapshot(), state: buildPublicState() });
+  });
+
+  app.post('/api/gov/v1/release/sign', (_req, res) => {
+    const manifest = gov.signReleaseManifest();
+    appendReceipt(state, {
+      actor: 'TAMV Release Authority',
+      federation: 'F6',
+      action: 'gov:release_signed_local',
+      kind: 'gobernanza',
+      payloadSummary: `Release ${manifest.releaseId} firmado con Ed25519 (${manifest.contractsCount} contratos)`,
+    });
+    persist();
+    res.json({ manifest, gov: gov.getSnapshot(), state: buildPublicState() });
+  });
+
+  app.get('/api/gov/v1/export', (_req, res) => {
+    const bundle = {
+      schema: 'tamv.federated-creator-sovereignty.v4',
+      exportedAt: new Date().toISOString(),
+      governance: gov.getSnapshot(),
+      bookpiMerkleRootSha256: buildPublicState().merkleRootSha256,
+    };
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="tamv-governance-vault-${new Date().toISOString().slice(0, 10)}.json"`);
     res.send(JSON.stringify(bundle, null, 2));
   });
 
