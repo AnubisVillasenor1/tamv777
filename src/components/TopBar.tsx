@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Menu, RefreshCw, X } from 'lucide-react';
 
-export type LiveNavSection = 'ecosistema' | 'hypercore' | 'gobernanza' | 'isabella' | 'rdm' | 'federacion' | 'drive' | 'archivo';
+export type LiveNavSection = 'ecosistema' | 'hypercore' | 'gobernanza' | 'isabella' | 'rdm' | 'federacion' | 'drive' | 'archivo' | 'auditoria';
 
 interface TopBarProps {
   activeSection: LiveNavSection;
@@ -19,6 +19,7 @@ const NAV_ITEMS: { id: LiveNavSection; label: string }[] = [
   { id: 'federacion', label: 'Federación' },
   { id: 'drive', label: 'Drive' },
   { id: 'archivo', label: 'Archivo' },
+  { id: 'auditoria', label: 'Auditoría GitHub' },
 ];
 
 export function TopBar({ activeSection, onNavigate, onSync, syncing }: TopBarProps) {
