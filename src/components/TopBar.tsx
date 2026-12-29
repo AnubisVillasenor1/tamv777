@@ -15,7 +15,11 @@ export type LiveNavSection =
   | 'auditoria'
   | 'laboratorio'
   | 'observabilidad'
-  | 'toip';
+  | 'toip'
+  | 'utamv_atlas'
+  | 'openscience'
+  | 'ai_suite'
+  | 'frontier';
 
 type DomainId = 'operacion' | 'inteligencia' | 'gobernanza_dom' | 'territorio' | 'evidencia';
 
@@ -46,6 +50,7 @@ export const NAV_DOMAINS: NavDomain[] = [
     label: 'Inteligencia',
     items: [
       { id: 'isabella', label: 'Isabella IA', desc: 'Asistente, gobernanza y cola HITL' },
+      { id: 'ai_suite', label: 'Suite IA', desc: 'Decisiones, docs, embeddings, audio y vivo' },
       { id: 'hypercore', label: 'HyperCore', desc: 'HAAL V3.2, TSLEP/1 y TRKI/SSAC' },
     ],
   },
@@ -71,6 +76,9 @@ export const NAV_DOMAINS: NavDomain[] = [
     items: [
       { id: 'laboratorio', label: 'Bytes y AIREP', desc: 'Parches byte-level, AIBoM y escalera 6 niveles' },
       { id: 'toip', label: 'TOIP-RPR', desc: 'PNSAO, SHA-256/512, Ed25519, Merkle y PQC' },
+      { id: 'utamv_atlas', label: 'UTAMV · ATLAS', desc: 'Método 4L, LITLE-ID/RFCs y Freeze ATLAS' },
+      { id: 'openscience', label: 'Ciencia Abierta', desc: 'Zenodo, ORCID, OSF, Figshare, Loop y citas' },
+      { id: 'frontier', label: 'Frontera', desc: 'Merkle RFC 6962, C2PA, OTel, GraphRAG y MCP' },
       { id: 'archivo', label: 'Archivo', desc: 'Catálogo GitHub OsoPanda1 y Anubis' },
       { id: 'auditoria', label: 'Auditoría', desc: 'Análisis reproducible de perfil GitHub' },
     ],

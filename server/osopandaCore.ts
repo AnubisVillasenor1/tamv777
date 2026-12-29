@@ -643,6 +643,50 @@ const IMPLEMENTED_EXACT: Record<string, { module: string; reason: string }> = {
     module: 'RDM-TOS Territorial OS',
     reason: 'Expedientes, alertas, economía local MXN y control de roles territoriales.',
   },
+  'metodo4l': {
+    module: 'UTAMV · Método 4L & A.P.E.X.',
+    reason: '4 capas 4L, metodología A.P.E.X., 4 rutas formativas y certificación local por niveles I–IV integradas.',
+  },
+  'utamv-campus': {
+    module: 'UTAMV · Campus Online (10 módulos)',
+    reason: 'Plan de 10 módulos reales, progreso interactivo, certificados CSV/SHA-256 y catálogo Open Science integrados.',
+  },
+  'utamv-academic-core': {
+    module: 'UTAMV · Academic Core',
+    reason: 'Cursos técnicos Docker para Nodo Cero y Kotlin Android integrados en la currícula UTAMV.',
+  },
+  'utamv-elite-masterclass': {
+    module: 'UTAMV · Masterclass & Certificación',
+    reason: 'Rúbricas y certificación verificable local integradas en el módulo UTAMV · LITLE · ATLAS.',
+  },
+  'access-academy': {
+    module: 'UTAMV · Access Academy (6 módulos)',
+    reason: 'Módulos de autoridad IA, GEO Pro, landing, email, automatización y analítica integrados.',
+  },
+  'curso-musica-tamvonline': {
+    module: 'UTAMV · Ruta Música IA',
+    reason: 'Módulo de producción musical con IA y procedencia declarada catalogado e interactivo.',
+  },
+  'interfaz-curso-musica-ai-18': {
+    module: 'UTAMV · Ruta Música IA',
+    reason: 'Integrado como referencia interactiva de la ruta creativa de música con IA.',
+  },
+  'm-sica-con-ia-ac2c1993': {
+    module: 'UTAMV · Ruta Música IA',
+    reason: 'Iteración histórica consolidada dentro del catálogo UTAMV Música IA.',
+  },
+  'citemesh-roots': {
+    module: 'LITLE · CiteMesh & WikiTAMV',
+    reason: '7 dominios WikiTAMV y raíces documentales Open Science integrados junto a LITLE.',
+  },
+  'tamv-atlas': {
+    module: 'ATLAS · Freeze Governance & Anubis',
+    reason: 'Índice Freeze de 5 criterios y política Anubis integrados con evaluación en vivo.',
+  },
+  'TRASCENDENCE-ATLAS': {
+    module: 'ATLAS · Referencia canónica Isabella',
+    reason: 'Referencia canónica integrada en el catálogo unificado UTAMV · LITLE · ATLAS.',
+  },
 };
 
 export function classifyOsoPandaRepo(repo: TamvRepoRecord): RepoGapEntry {

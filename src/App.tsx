@@ -17,6 +17,10 @@ import { BackupRestoreModal } from './components/BackupRestoreModal';
 import { EvidenceLabView } from './components/EvidenceLabView';
 import { ToipView } from './components/ToipView';
 import { ObservabilityView } from './components/ObservabilityView';
+import { UtamvLitleAtlasView } from './components/UtamvLitleAtlasView';
+import { OpenScienceRadarView } from './components/OpenScienceRadarView';
+import { TamvAiSuiteView } from './components/TamvAiSuiteView';
+import { FrontierLabView } from './components/FrontierLabView';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { FirebaseProvider } from './lib/firestoreAuth';
 import { syncLiveGitHub } from './lib/githubSync';
@@ -205,6 +209,18 @@ export default function App() {
             )}
             {section === 'observabilidad' && (
               <ObservabilityView />
+            )}
+            {section === 'utamv_atlas' && (
+              <UtamvLitleAtlasView />
+            )}
+            {section === 'openscience' && (
+              <OpenScienceRadarView />
+            )}
+            {section === 'ai_suite' && (
+              <TamvAiSuiteView kernel={kernel} />
+            )}
+            {section === 'frontier' && (
+              <FrontierLabView />
             )}
           </>
         )}

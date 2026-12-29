@@ -121,6 +121,8 @@ export interface LiveIsabellaChatMessage {
   propuestaGeneradaId: string | null;
   receiptId: string | null;
   gobernanza?: LiveIsabellaGovernanceCheck;
+  modelo?: string;
+  citations?: { url: string; title?: string }[];
 }
 
 export interface LivePipelineTraceStep {
@@ -247,10 +249,13 @@ export const kernelApi = {
       body: JSON.stringify(params),
     }),
 
-  sendChat: (message: string) =>
+  sendChat: (
+    message: string,
+    options?: { model?: 'gemini-helium' | 'gemini-3.5-flash-lite'; useSearchGrounding?: boolean }
+  ) =>
     apiJson<{ reply: LiveIsabellaChatMessage; state: LiveKernelState }>('/api/isabella/chat', {
       method: 'POST',
-      body: JSON.stringify({ message }),
+      body: JSON.stringify({ message, ...(options ?? {}) }),
     }),
 
   clearChat: () =>

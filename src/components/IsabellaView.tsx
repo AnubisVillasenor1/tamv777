@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, Loader2, Send, ShieldAlert, Trash2, Wrench, X } from 'lucide-react';
+import { Check, ExternalLink, Globe, Loader2, Send, ShieldAlert, Trash2, Wrench, X } from 'lucide-react';
 import { kernelApi, type LiveKernelState } from '../lib/runtimeApi';
 
 interface IsabellaViewProps {
@@ -16,6 +16,8 @@ const CHAT_PROMPTS = [
 
 export function IsabellaView({ kernel, onKernelUpdate }: IsabellaViewProps) {
   const [mode, setMode] = useState<'chat' | 'propuesta'>('chat');
+  const [chatModel, setChatModel] = useState<'gemini-helium' | 'gemini-3.5-flash-lite'>('gemini-helium');
+  const [useSearchGrounding, setUseSearchGrounding] = useState(false);
   const [chatInput, setChatInput] = useState('');
   const [chatBusy, setChatBusy] = useState(false);
   const chatEndRef = useRef<HTMLDivElement | null>(null);
@@ -41,7 +43,10 @@ export function IsabellaView({ kernel, onKernelUpdate }: IsabellaViewProps) {
     setError(null);
     setFeedback(null);
     try {
-      const res = await kernelApi.sendChat(msg);
+      const res = await kernelApi.sendChat(msg, {
+        model: chatModel,
+        useSearchGrounding: chatModel === 'gemini-helium' && useSearchGrounding,
+      });
       onKernelUpdate(res.state);
       if (!customText) setChatInput('');
       if (res.reply.propuestaGeneradaId) {
@@ -167,10 +172,34 @@ export function IsabellaView({ kernel, onKernelUpdate }: IsabellaViewProps) {
         <section className="lg:col-span-6">
           {mode === 'chat' ? (
             <div className="rounded-lg border border-border-hairline bg-surface flex flex-col h-[580px]">
-              <div className="flex items-center justify-between border-b border-border-hairline px-5 py-3.5">
-                <div className="text-xs font-mono text-ink-muted">
-                  Herramientas activas: <span className="text-teal">lectura (2)</span> ·{' '}
-                  <span className="text-gold">borrador HITL (2)</span>
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-hairline px-5 py-3">
+                <div className="flex flex-wrap items-center gap-2 text-xs font-mono text-ink-muted">
+                  <select
+                    aria-label="Modelo de chat de Isabella"
+                    value={chatModel}
+                    onChange={(e) => {
+                      const next = e.target.value as 'gemini-helium' | 'gemini-3.5-flash-lite';
+                      setChatModel(next);
+                      if (next !== 'gemini-helium') setUseSearchGrounding(false);
+                    }}
+                    className="rounded border border-border-hairline bg-obsidian px-2 py-1 text-[11px] text-ink focus:border-gold focus:outline-none"
+                  >
+                    <option value="gemini-helium">gemini-helium</option>
+                    <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite</option>
+                  </select>
+                  <button
+                    type="button"
+                    disabled={chatModel !== 'gemini-helium'}
+                    onClick={() => setUseSearchGrounding((prev) => !prev)}
+                    className={`inline-flex items-center gap-1 rounded border px-2 py-1 text-[11px] cursor-pointer disabled:opacity-40 ${
+                      useSearchGrounding && chatModel === 'gemini-helium'
+                        ? 'border-teal/60 bg-teal/10 text-teal'
+                        : 'border-border-hairline text-ink-subtle hover:text-ink'
+                    }`}
+                  >
+                    <Globe className="h-3 w-3" />
+                    <span>Citas web</span>
+                  </button>
                 </div>
                 {kernel.chatIsabella.length > 0 && (
                   <button
@@ -248,9 +277,26 @@ export function IsabellaView({ kernel, onKernelUpdate }: IsabellaViewProps) {
                           </div>
                         )}
 
+                        {msg.citations && msg.citations.length > 0 && (
+                          <div className="border-t border-border-hairline pt-2 space-y-1">
+                            {msg.citations.map((c) => (
+                              <a
+                                key={c.url}
+                                href={c.url}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="flex items-center gap-1.5 text-[11px] font-mono text-gold hover:underline break-all"
+                              >
+                                <ExternalLink className="h-3 w-3 shrink-0" />
+                                <span>{c.title || c.url}</span>
+                              </a>
+                            ))}
+                          </div>
+                        )}
+
                         {msg.receiptId && (
                           <div className="text-[10px] font-mono text-ink-subtle">
-                            Recibo BookPI: {msg.receiptId}
+                            Recibo BookPI: {msg.receiptId}{msg.modelo ? ` · ${msg.modelo}` : ''}
                           </div>
                         )}
                       </div>

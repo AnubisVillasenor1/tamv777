@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import http from 'node:http';
 import express from 'express';
 import path from 'node:path';
 import fs from 'node:fs';
@@ -68,6 +69,40 @@ import {
   isValidRepoName,
   sanitizeString,
 } from './server/osopandaCore.ts';
+import {
+  UtamvLitleAtlasEngine,
+  evaluateAtlasPolicy,
+  type AtlasFreezeCriteria,
+} from './server/utamvLitleAtlas.ts';
+import {
+  OpenScienceRadarEngine,
+  buildJsonLdGraph,
+  evaluateTamvDisambiguation,
+  formatCitation,
+} from './server/openScienceRadar.ts';
+import {
+  ALLOWED_AUDIO_MIMES,
+  ALLOWED_CHAT_MODELS,
+  ALLOWED_DOC_MIMES,
+  analyzeDocumentWithGemini,
+  attachTamvLiveWebSocketServer,
+  checkAiGovernance,
+  extractUrlCitations,
+  getTamvCapabilitiesCatalog,
+  getTamvKnowledgeCorpus,
+  runSearchGroundedQuery,
+  runSemanticSearch,
+  runTamvDecision,
+  transcribeAudioFile,
+  validateBase64Upload,
+  type AllowedChatModel,
+} from './server/tamvAiSuite.ts';
+import {
+  FrontierCoreEngine,
+  calculateBlobEconomics,
+  calculateMoeQuantVram,
+  queryGraphRag,
+} from './server/frontierCore.ts';
 
 const PORT = Number(process.env.PORT || 3000);
 const ai = new GoogleGenAI({
@@ -88,6 +123,9 @@ const evidence = new EvidenceEngine();
 const toip = new ToipEngine();
 const observability = new ObservabilityEngine();
 const osopanda = new OsoPandaCoreEngine();
+const ula = new UtamvLitleAtlasEngine();
+const openScience = new OpenScienceRadarEngine();
+const frontier = new FrontierCoreEngine();
 
 const omegaExternalGeminiAdapter: OmegaModelAdapter = {
   id: 'gemini-external-helium',
@@ -589,7 +627,7 @@ function executeIsabellaTool(
 
 async function createApp() {
   const app = express();
-  app.use(express.json({ limit: '8mb' }));
+  app.use(express.json({ limit: '20mb' }));
 
   // Lightweight native observability middleware — strictly Observability != Authorization
   app.use((req, res, next) => {
@@ -1119,7 +1157,13 @@ async function createApp() {
 
   // ── Multi-turn governed chat with draft tool actions (Interactions API function calling) ──
   app.post('/api/isabella/chat', async (req, res) => {
-    const { message } = req.body ?? {};
+    const { message, model: requestedModel, useSearchGrounding } = req.body ?? {};
+    const activeModel: AllowedChatModel = (ALLOWED_CHAT_MODELS as readonly string[]).includes(
+      String(requestedModel || '')
+    )
+      ? (requestedModel as AllowedChatModel)
+      : 'gemini-helium';
+    const enableSearch = Boolean(useSearchGrounding) && activeModel === 'gemini-helium';
     if (!message || typeof message !== 'string' || message.trim().length < 2) {
       res.status(400).json({ error: 'Escribe un mensaje para Isabella IA.' });
       return;
@@ -1178,12 +1222,16 @@ async function createApp() {
       { type: 'user_input' as const, content: [{ type: 'text' as const, text: sanitized.redactedText }] },
     ];
 
+    const activeTools = enableSearch
+      ? [{ type: 'google_search' as const }, ...ISABELLA_CHAT_TOOLS]
+      : ISABELLA_CHAT_TOOLS;
+
     try {
       const interaction1 = await ai.interactions.create({
-        model: 'gemini-helium',
+        model: activeModel,
         system_instruction: sysPrompt,
         input: turn1Input,
-        tools: ISABELLA_CHAT_TOOLS,
+        tools: activeTools,
         store: false,
       });
 
@@ -1219,10 +1267,10 @@ async function createApp() {
         });
 
         const interaction2 = await ai.interactions.create({
-          model: 'gemini-helium',
+          model: activeModel,
           system_instruction: sysPrompt,
           input: [...turn1Input, ...(interaction1.steps ?? []), ...resultSteps],
-          tools: ISABELLA_CHAT_TOOLS,
+          tools: activeTools,
           store: false,
         });
         finalReply =
@@ -1234,18 +1282,25 @@ async function createApp() {
         finalReply = 'Solicitud procesada sin texto adicional.';
       }
 
+      const citations = enableSearch
+        ? extractUrlCitations(interaction1 as unknown as Parameters<typeof extractUrlCitations>[0])
+        : [];
+
       const receipt = appendReceipt(state, {
-        actor: 'Isabella Chat (gemini-helium)',
+        actor: `Isabella Chat (${activeModel})`,
         federation: 'F1',
         action: toolTraces.length > 0 ? 'isabella:chat_tools' : 'isabella:chat_reply',
         kind: 'isabella',
         payloadSummary:
           toolTraces.length > 0
-            ? `Chat con herramientas: ${toolTraces.map((t) => t.nombre).join(', ')}`
-            : `Turno conversacional respondido (${sanitized.findings.length} tipos de PII redactada)`,
+            ? `Chat (${activeModel}${enableSearch ? ' + web' : ''}) con herramientas: ${toolTraces.map((t) => t.nombre).join(', ')}`
+            : `Turno conversacional (${activeModel}${enableSearch ? ' + web' : ''}, ${sanitized.findings.length} tipos de PII redactada)`,
       });
 
-      const botMsg: IsabellaChatMessage = {
+      const botMsg: IsabellaChatMessage & {
+        modelo?: string;
+        citations?: { url: string; title?: string }[];
+      } = {
         id: makeId('MSG'),
         rol: 'isabella',
         texto: finalReply,
@@ -1254,6 +1309,8 @@ async function createApp() {
         herramientasUsadas: toolTraces,
         propuestaGeneradaId,
         receiptId: receipt.id,
+        modelo: activeModel,
+        ...(citations.length > 0 ? { citations } : {}),
       };
 
       state.chatIsabella.push(userMsg, botMsg);
@@ -2756,6 +2813,534 @@ async function createApp() {
     }
   });
 
+  // ---- UTAMV · LITLE · ATLAS Consolidated Engine (/api/ula/v1/*) ----
+  app.get('/api/ula/v1/state', (_req, res) => {
+    applyOsoSafeHeaders(res);
+    res.json(ula.getSnapshot());
+  });
+
+  app.post('/api/ula/v1/utamv/progress', (req, res) => {
+    applyOsoSafeHeaders(res);
+    const moduleId = sanitizeString(req.body?.moduleId, 24);
+    const result = ula.toggleModuleProgress(moduleId);
+    if (!result.ok) {
+      res.status(400).json(result);
+      return;
+    }
+    res.json({ ...result, state: ula.getSnapshot() });
+  });
+
+  app.post('/api/ula/v1/utamv/certificate/issue', (req, res) => {
+    applyOsoSafeHeaders(res);
+    const holderName = typeof req.body?.holderName === 'string' ? req.body.holderName : '';
+    const result = ula.issueCertificate(holderName);
+    if (!result.ok) {
+      res.status(400).json(result);
+      return;
+    }
+    appendReceipt(state, {
+      actor: 'UTAMV Campus 4L',
+      federation: 'F6',
+      action: 'utamv:cert_emitido',
+      kind: 'gobernanza',
+      payloadSummary: `${result.certificate.certId} · CSV=${result.certificate.csv} · ${result.certificate.level}`,
+    });
+    persist();
+    res.status(201).json({ certificate: result.certificate, state: ula.getSnapshot() });
+  });
+
+  app.post('/api/ula/v1/utamv/certificate/verify', (req, res) => {
+    applyOsoSafeHeaders(res);
+    const csv = typeof req.body?.csv === 'string' ? req.body.csv : '';
+    res.json(ula.verifyCertificate(csv));
+  });
+
+  app.post('/api/ula/v1/litle/id/generate', (req, res) => {
+    applyOsoSafeHeaders(res);
+    const body = req.body ?? {};
+    const title = sanitizeString(body.title, 120);
+    if (!title) {
+      res.status(400).json({ error: 'Indica el título de la obra o artefacto.' });
+      return;
+    }
+    const record = ula.generateLitleId({
+      title,
+      workType: typeof body.workType === 'string' ? body.workType : 'SW',
+      aiAssisted: Boolean(body.aiAssisted),
+      hasEvidenceChain: Boolean(body.hasEvidenceChain),
+    });
+    appendReceipt(state, {
+      actor: 'LITLE Trust Fabric',
+      federation: 'F6',
+      action: 'litle:id_generado',
+      kind: 'gobernanza',
+      payloadSummary: `${record.litleId} · ${record.title}`,
+    });
+    persist();
+    res.status(201).json({ record, state: ula.getSnapshot() });
+  });
+
+  app.post('/api/ula/v1/atlas/freeze/toggle', (req, res) => {
+    applyOsoSafeHeaders(res);
+    const repo = sanitizeString(req.body?.repo, 80);
+    const criterion = sanitizeString(req.body?.criterion, 48) as keyof AtlasFreezeCriteria;
+    const result = ula.toggleFreezeCriterion(repo, criterion);
+    if (!result.ok) {
+      res.status(400).json(result);
+      return;
+    }
+    appendReceipt(state, {
+      actor: 'ATLAS Freeze Gate',
+      federation: 'F2',
+      action: 'atlas:freeze_toggle',
+      kind: 'federacion',
+      payloadSummary: `${repo} · ${criterion} → estado=${result.module.moduleState}`,
+    });
+    persist();
+    res.json({ module: result.module, state: ula.getSnapshot() });
+  });
+
+  app.post('/api/ula/v1/atlas/policy/evaluate', (req, res) => {
+    applyOsoSafeHeaders(res);
+    const confidence = Number(req.body?.confidence);
+    const shannonEntropy = Number(req.body?.shannonEntropy);
+    res.json(evaluateAtlasPolicy({ confidence, shannonEntropy }));
+  });
+
+  app.post('/api/ula/v1/atlas/entity', (req, res) => {
+    applyOsoSafeHeaders(res);
+    const body = req.body ?? {};
+    const result = ula.registerAtlasEntity({
+      canonicalId: typeof body.canonicalId === 'string' ? body.canonicalId : '',
+      type: typeof body.type === 'string' ? body.type : 'module',
+      federation: typeof body.federation === 'string' ? body.federation : 'cognition',
+      description: typeof body.description === 'string' ? body.description : '',
+      dependsOn: typeof body.dependsOn === 'string' ? body.dependsOn : undefined,
+    });
+    if (!result.ok) {
+      res.status(400).json(result);
+      return;
+    }
+    appendReceipt(state, {
+      actor: 'ATLAS Ontology',
+      federation: 'F6',
+      action: 'atlas:entity_registrada',
+      kind: 'gobernanza',
+      payloadSummary: `${result.entity.id} · ${result.entity.description.slice(0, 80)}`,
+    });
+    persist();
+    res.status(201).json({ entity: result.entity, state: ula.getSnapshot() });
+  });
+
+  // ---- Open Science Multi-Repository Radar (/api/openscience/v1/*) ----
+  app.get('/api/openscience/v1/state', async (req, res) => {
+    applyOsoSafeHeaders(res);
+    const refresh = req.query.refresh === '1' || req.query.refresh === 'true';
+    if (refresh) {
+      const clientIp = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || 'local').split(',')[0];
+      const rl = osopanda.checkRateLimit(`openscience:${clientIp}`, { maxRequests: 6, windowMs: 60_000 });
+      if (!rl.allowed) {
+        res.status(429).json({ error: 'Espera un momento antes de volver a sincronizar las APIs científicas.' });
+        return;
+      }
+    }
+    const snap = await openScience.fetchSnapshot(refresh);
+    if (refresh) {
+      appendReceipt(state, {
+        actor: 'Open Science Radar',
+        federation: 'F6',
+        action: 'openscience:sync_live',
+        kind: 'gobernanza',
+        payloadSummary: `Sincronización en vivo: ${snap.works.length} obras · ${snap.osfNodes.length} nodos OSF · Loop #${snap.author.loopId}`,
+      });
+      persist();
+    }
+    res.json(snap);
+  });
+
+  app.get('/api/openscience/v1/citation', async (req, res) => {
+    applyOsoSafeHeaders(res);
+    const workId = sanitizeString(String(req.query.id ?? ''), 120);
+    const fmtRaw = String(req.query.format ?? 'apa').toLowerCase();
+    const format: 'apa' | 'bibtex' | 'ris' =
+      fmtRaw === 'bibtex' || fmtRaw === 'ris' ? fmtRaw : 'apa';
+    const snap = await openScience.fetchSnapshot(false);
+    const work = snap.works.find((w) => w.id === workId || w.doi === workId);
+    if (!work) {
+      res.status(404).json({ error: 'Obra no encontrada en el catálogo científico.' });
+      return;
+    }
+    res.json({ format, citation: formatCitation(work, format) });
+  });
+
+  app.get('/api/openscience/v1/jsonld', async (_req, res) => {
+    applyOsoSafeHeaders(res);
+    const snap = await openScience.fetchSnapshot(false);
+    res.setHeader('Content-Type', 'application/ld+json; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="tamv-openscience-graph.jsonld"');
+    res.send(JSON.stringify(buildJsonLdGraph(snap), null, 2));
+  });
+
+  app.post('/api/openscience/v1/disambiguate', (req, res) => {
+    applyOsoSafeHeaders(res);
+    const text = typeof req.body?.text === 'string' ? req.body.text : '';
+    if (!text.trim()) {
+      res.status(400).json({ error: 'Ingresa un título o resumen para evaluar.' });
+      return;
+    }
+    res.json(evaluateTamvDisambiguation(text));
+  });
+
+  // ---- TAMV Governed AI Suite (/api/ai/v1/*) ----
+  app.get('/api/ai/v1/status', (_req, res) => {
+    applyOsoSafeHeaders(res);
+    res.json({
+      geminiConfigurado: Boolean(process.env.GEMINI_API_KEY),
+      consentimientoGlobalML: state.consentimientoGlobalML,
+      capabilities: getTamvCapabilitiesCatalog(),
+      corpusCount: getTamvKnowledgeCorpus().length,
+    });
+  });
+
+  app.post('/api/ai/v1/decide', async (req, res) => {
+    applyOsoSafeHeaders(res);
+    const { input, preset } = req.body ?? {};
+    const validPreset =
+      preset === 'claim_cientifico' || preset === 'alerta_territorial' || preset === 'propuesta_hitl'
+        ? preset
+        : 'propuesta_hitl';
+    const check = checkAiGovernance(String(input ?? ''), state.consentimientoGlobalML, { minLength: 8 });
+    if (!check.ok) {
+      res.status(check.status || 400).json({ error: check.error });
+      return;
+    }
+    try {
+      const outcome = await runTamvDecision({ redactedInput: check.redactedText, preset: validPreset });
+      const receipt = appendReceipt(state, {
+        actor: 'Suite IA (gemini-decision-2)',
+        federation: 'F4',
+        action: `ai:decision:${validPreset}`,
+        kind: 'isabella',
+        payloadSummary: `Evaluación calibrada ${validPreset} (${Object.keys(outcome.answers).length} preguntas, ${check.piiFindings.length} PII redactada)`,
+      });
+      persist();
+      res.json({ ...outcome, piiRedactada: check.piiFindings, receiptId: receipt.id });
+    } catch (err) {
+      console.error('TAMV decision error:', err);
+      res.status(502).json({
+        error: err instanceof Error ? err.message : 'Error al ejecutar evaluación con gemini-decision-2.',
+      });
+    }
+  });
+
+  app.post('/api/ai/v1/docs/analyze', async (req, res) => {
+    applyOsoSafeHeaders(res);
+    const { fileName, mimeType, base64Data, instruction } = req.body ?? {};
+    const check = checkAiGovernance(
+      String(instruction || 'Resume los puntos clave, hallazgos verificables y riesgos.'),
+      state.consentimientoGlobalML,
+      { minLength: 4 }
+    );
+    if (!check.ok) {
+      res.status(check.status || 400).json({ error: check.error });
+      return;
+    }
+    const upload = validateBase64Upload(String(base64Data ?? ''), String(mimeType ?? ''), ALLOWED_DOC_MIMES);
+    if (!upload.ok) {
+      res.status(400).json({ error: upload.error });
+      return;
+    }
+    try {
+      const outcome = await analyzeDocumentWithGemini({
+        instruction: check.redactedText,
+        fileData: upload.data,
+        mimeType: upload.mimeType,
+        fileName: String(fileName || 'documento'),
+      });
+      const receipt = appendReceipt(state, {
+        actor: 'Suite IA (gemini-helium)',
+        federation: 'F4',
+        action: 'ai:doc_analyze',
+        kind: 'isabella',
+        payloadSummary: `Análisis documental: ${outcome.fileName} (${outcome.mimeType}, ${Math.round(upload.bytes / 1024)} KB)`,
+      });
+      persist();
+      res.json({ ...outcome, piiRedactada: check.piiFindings, receiptId: receipt.id });
+    } catch (err) {
+      console.error('TAMV doc analyze error:', err);
+      res.status(502).json({
+        error: err instanceof Error ? err.message : 'Error al analizar documento con gemini-helium.',
+      });
+    }
+  });
+
+  app.post('/api/ai/v1/search/grounded', async (req, res) => {
+    applyOsoSafeHeaders(res);
+    const { query } = req.body ?? {};
+    const check = checkAiGovernance(String(query ?? ''), state.consentimientoGlobalML, { minLength: 4 });
+    if (!check.ok) {
+      res.status(check.status || 400).json({ error: check.error });
+      return;
+    }
+    try {
+      const outcome = await runSearchGroundedQuery(check.redactedText);
+      const receipt = appendReceipt(state, {
+        actor: 'Suite IA (gemini-helium + google_search)',
+        federation: 'F7',
+        action: 'ai:search_grounded',
+        kind: 'isabella',
+        payloadSummary: `Búsqueda web fundamentada (${outcome.citations.length} citas URL)`,
+      });
+      persist();
+      res.json({ ...outcome, piiRedactada: check.piiFindings, receiptId: receipt.id });
+    } catch (err) {
+      console.error('TAMV grounded search error:', err);
+      res.status(502).json({
+        error: err instanceof Error ? err.message : 'Error en búsqueda fundamentada con Google Search.',
+      });
+    }
+  });
+
+  app.post('/api/ai/v1/embeddings/search', async (req, res) => {
+    applyOsoSafeHeaders(res);
+    const { query, customTexts, topK } = req.body ?? {};
+    const check = checkAiGovernance(String(query ?? ''), state.consentimientoGlobalML, { minLength: 3 });
+    if (!check.ok) {
+      res.status(check.status || 400).json({ error: check.error });
+      return;
+    }
+    try {
+      const outcome = await runSemanticSearch({
+        redactedQuery: check.redactedText,
+        customTexts: Array.isArray(customTexts) ? customTexts.map((t) => String(t)) : [],
+        topK: Number(topK) || 6,
+      });
+      const receipt = appendReceipt(state, {
+        actor: 'Suite IA (gemini-embedding-2)',
+        federation: 'F6',
+        action: 'ai:semantic_search',
+        kind: 'isabella',
+        payloadSummary: `Búsqueda semántica sobre ${outcome.totalIndexados} elementos (${outcome.dimensiones} dim)`,
+      });
+      persist();
+      res.json({ ...outcome, piiRedactada: check.piiFindings, receiptId: receipt.id });
+    } catch (err) {
+      console.error('TAMV embeddings error:', err);
+      res.status(502).json({
+        error: err instanceof Error ? err.message : 'Error al generar embeddings con gemini-embedding-2.',
+      });
+    }
+  });
+
+  app.post('/api/ai/v1/audio/transcribe', async (req, res) => {
+    applyOsoSafeHeaders(res);
+    const { base64Data, mimeType, languageHint } = req.body ?? {};
+    if (!state.consentimientoGlobalML) {
+      res.status(403).json({
+        error: 'Consentimiento ML desactivado: activa el permiso en Ecosistema antes de transcribir audio.',
+      });
+      return;
+    }
+    const upload = validateBase64Upload(String(base64Data ?? ''), String(mimeType ?? ''), ALLOWED_AUDIO_MIMES);
+    if (!upload.ok) {
+      res.status(400).json({ error: upload.error });
+      return;
+    }
+    try {
+      const outcome = await transcribeAudioFile({
+        audioData: upload.data,
+        mimeType: upload.mimeType,
+        languageHint: languageHint ? String(languageHint).slice(0, 32) : undefined,
+      });
+      const receipt = appendReceipt(state, {
+        actor: 'Suite IA (gemini-3.5-transcribe)',
+        federation: 'F4',
+        action: 'ai:audio_transcribe',
+        kind: 'isabella',
+        payloadSummary: `Audio transcrito (${upload.mimeType}, ${Math.round(upload.bytes / 1024)} KB)`,
+      });
+      persist();
+      res.json({ ...outcome, receiptId: receipt.id });
+    } catch (err) {
+      console.error('TAMV transcribe error:', err);
+      res.status(502).json({
+        error: err instanceof Error ? err.message : 'Error al transcribir audio con gemini-3.5-transcribe.',
+      });
+    }
+  });
+
+  // ---- Global Frontier Fusion Core (/api/frontier/v1/*) ----
+  app.get('/api/frontier/v1/state', (_req, res) => {
+    applyOsoSafeHeaders(res);
+    res.json(frontier.getSnapshot());
+  });
+
+  app.post('/api/frontier/v1/seal', (req, res) => {
+    applyOsoSafeHeaders(res);
+    const { creator, action, content, aiGenerated } = req.body ?? {};
+    const safeContent = String(content ?? '').trim();
+    if (safeContent.length < 4) {
+      res.status(400).json({ error: 'Introduce al menos 4 caracteres de contenido para sellar.' });
+      return;
+    }
+    const sanitized = redactMexicanPii(safeContent);
+    const seal = frontier.createProvenanceSeal({
+      creator: String(creator || 'TAMV Operator'),
+      action: String(action || 'c2pa.created'),
+      content: sanitized.redactedText,
+      aiGenerated: Boolean(aiGenerated),
+    });
+    const verified = frontier.verifySealSignature(seal);
+    appendReceipt(state, {
+      actor: 'Frontier Seal (Ed25519 + SHA3-512)',
+      federation: 'F6',
+      action: 'frontier:c2pa_seal',
+      kind: 'gobernanza',
+      payloadSummary: `Sello ${seal.sealId} anclado en Merkle #${seal.transparencyIndex} (verified=${verified})`,
+    });
+    persist();
+    res.status(201).json({ seal, verified, state: frontier.getSnapshot() });
+  });
+
+  app.get('/api/frontier/v1/merkle/verify/:index', (req, res) => {
+    applyOsoSafeHeaders(res);
+    const idx = Number(req.params.index);
+    if (!Number.isInteger(idx) || idx < 0) {
+      res.status(400).json({ error: 'Índice Merkle inválido.' });
+      return;
+    }
+    const outcome = frontier.verifyTransparencyIndex(idx);
+    if (!outcome.ok && 'error' in outcome) {
+      res.status(404).json(outcome);
+      return;
+    }
+    res.json(outcome);
+  });
+
+  app.post('/api/frontier/v1/blockchain/blob-calc', (req, res) => {
+    applyOsoSafeHeaders(res);
+    const { payloadKb, compressionRatio } = req.body ?? {};
+    res.json(
+      calculateBlobEconomics({
+        payloadKb: Number(payloadKb) || 512,
+        compressionRatio: Number(compressionRatio) || 4,
+      })
+    );
+  });
+
+  app.post('/api/frontier/v1/antifragile/eval', (req, res) => {
+    applyOsoSafeHeaders(res);
+    const { errorRatePct, tokenVelocityRatio, semanticDriftScore, latencyP95Ms, recordStress } = req.body ?? {};
+    const decision = frontier.evaluateAdaptiveResilience(
+      {
+        errorRatePct: Number(errorRatePct) || 0,
+        tokenVelocityRatio: Number(tokenVelocityRatio) || 1,
+        semanticDriftScore: Number(semanticDriftScore) || 0,
+        latencyP95Ms: Number(latencyP95Ms) || 320,
+        sloTargetPct: 99.5,
+        budgetWindowCalls: 1000,
+        budgetWindowErrors: Math.round((Number(errorRatePct) || 0) * 10),
+      },
+      Boolean(recordStress)
+    );
+    frontier.recordSpan({
+      operation: 'antifragile.eval',
+      system: 'tamv-adaptive-cb',
+      model: 'multi-signal-slo',
+      inputTokens: 0,
+      outputTokens: 0,
+      durationMs: 2,
+      consent: state.consentimientoGlobalML,
+      status: decision.action === 'ISOLATE_NODE' ? 'ERROR' : 'OK',
+      agentName: 'tamv-resilience-controller',
+    });
+    if (recordStress && decision.action !== 'NORMAL') {
+      appendReceipt(state, {
+        actor: 'Frontier Antifragile Engine',
+        federation: 'F5',
+        action: `frontier:${decision.action.toLowerCase()}`,
+        kind: 'federacion',
+        payloadSummary: `Hardening=${decision.hardeningLevel} · burnRate=${decision.burnRate}x · ${decision.reasons[0]}`,
+      });
+      persist();
+    }
+    res.json({ decision, state: frontier.getSnapshot() });
+  });
+
+  app.post('/api/frontier/v1/ml/graphrag', (req, res) => {
+    applyOsoSafeHeaders(res);
+    const { query, hops } = req.body ?? {};
+    const safeQuery = String(query ?? '').trim();
+    if (safeQuery.length < 2) {
+      res.status(400).json({ error: 'Escribe una consulta de al menos 2 caracteres.' });
+      return;
+    }
+    const result = queryGraphRag(safeQuery, Number(hops) || 2);
+    frontier.recordSpan({
+      operation: 'graphrag.query',
+      system: 'tamv-local-graphrag',
+      model: 'bfs-tfidf-local',
+      inputTokens: Math.ceil(safeQuery.length / 4),
+      outputTokens: result.matchedEntities.length * 16,
+      durationMs: 3,
+      consent: true,
+      mcpServer: 'tamv-mcp-local',
+    });
+    res.json({ result, state: frontier.getSnapshot() });
+  });
+
+  app.post('/api/frontier/v1/ml/moe-vram', (req, res) => {
+    applyOsoSafeHeaders(res);
+    const { totalParamsB, activeParamsB, quantBits, contextTokens } = req.body ?? {};
+    const validBits: 4 | 8 | 16 = quantBits === 8 ? 8 : quantBits === 16 ? 16 : 4;
+    res.json(
+      calculateMoeQuantVram({
+        totalParamsB: Math.max(0.5, Number(totalParamsB) || 32),
+        activeParamsB: Math.max(0.5, Number(activeParamsB) || 8),
+        quantBits: validBits,
+        contextTokens: Math.max(1024, Number(contextTokens) || 16384),
+      })
+    );
+  });
+
+  app.get('/api/frontier/v1/a2a/agent-card', (_req, res) => {
+    applyOsoSafeHeaders(res);
+    res.json(frontier.getSnapshot().agentCard);
+  });
+
+  app.post('/api/frontier/v1/mcp', (req, res) => {
+    applyOsoSafeHeaders(res);
+    const rpcRes = frontier.handleMcpJsonRpc(req.body ?? {});
+    res.json(rpcRes);
+  });
+
+  app.get('/api/frontier/v1/otel/export', (_req, res) => {
+    applyOsoSafeHeaders(res);
+    const stamp = new Date().toISOString().slice(0, 10);
+    const otlpPayload = {
+      resourceSpans: [
+        {
+          resource: {
+            attributes: [
+              { key: 'service.name', value: { stringValue: 'tamv-atlas-soberano' } },
+              { key: 'telemetry.sdk.language', value: { stringValue: 'nodejs' } },
+              { key: 'ebpf.capture.mode', value: { stringValue: 'application-proxy' } },
+            ],
+          },
+          scopeSpans: [
+            {
+              scope: { name: 'tamv.frontier.genai', version: '1.0.0' },
+              spans: frontier.getSnapshot().spans,
+            },
+          ],
+        },
+      ],
+    };
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="tamv-otel-genai-${stamp}.json"`);
+    res.send(JSON.stringify(otlpPayload, null, 2));
+  });
+
   // ---- Unified Local JSON Backup & Restore (/api/system/*) ----
   app.get('/api/system/backup', (_req, res) => {
     const govRaw = gov.exportRawState();
@@ -2916,7 +3501,22 @@ async function createApp() {
     });
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
+  const httpServer = http.createServer(app);
+  attachTamvLiveWebSocketServer(httpServer, {
+    getConsent: () => state.consentimientoGlobalML,
+    onSessionStart: (mode, detail) => {
+      appendReceipt(state, {
+        actor: `Suite IA Live (${mode})`,
+        federation: 'F4',
+        action: `ai:${mode}`,
+        kind: 'isabella',
+        payloadSummary: detail,
+      });
+      persist();
+    },
+  });
+
+  httpServer.listen(PORT, '0.0.0.0', () => {
     console.log(`TAMV Live Kernel & UI running at http://localhost:${PORT}`);
   });
 }

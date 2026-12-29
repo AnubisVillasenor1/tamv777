@@ -3,6 +3,7 @@ import { Lock, RotateCcw, Send, ShieldCheck, ZapOff } from 'lucide-react';
 import { kernelApi, type LiveKernelState } from '../lib/runtimeApi';
 import type { LiveNavSection } from './TopBar';
 import { Heptafederation3D } from './topology3d/Heptafederation3D';
+import { HeptafederationLiveMonitor } from './HeptafederationLiveMonitor';
 
 interface LiveFederationViewProps {
   kernel: LiveKernelState;
@@ -166,6 +167,9 @@ export function LiveFederationView({
         onKernelUpdate={onKernelUpdate}
         compact
       />
+
+      {/* Real-time Monitoring & Automatic Disconnection Alerts */}
+      <HeptafederationLiveMonitor kernel={kernel} onKernelUpdate={onKernelUpdate} />
 
       {/* Live 7-Node Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
