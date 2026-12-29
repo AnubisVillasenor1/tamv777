@@ -1,0 +1,303 @@
+{
+  "claims": [
+    {
+      "schemaVersion": "tamv.claim-ledger.entry.v1",
+      "claimId": "claim:orcid-1539-canonical",
+      "claim": "El identificador ORCID canónico de Edwin Oswaldo Castillo Trejo es 0009-0008-5050-1539 (HTTP 200, 33 obras); la variante 1535 responde HTTP 404.",
+      "language": "es",
+      "status": "tested",
+      "sources": [
+        {
+          "sourceId": "orcid-api-v3",
+          "sourceType": "dataset",
+          "locator": "https://pub.orcid.org/v3.0/0009-0008-5050-1539/record",
+          "passage": "HTTP 200 con 33 obras y Loop profile 3117809.",
+          "relationship": "supports",
+          "verification": "metadata_checked",
+          "licenseStatus": "verified"
+        }
+      ],
+      "contraryEvidence": [
+        {
+          "sourceId": "orcid-1535-check",
+          "sourceType": "dataset",
+          "locator": "https://pub.orcid.org/v3.0/0009-0008-5050-1535/record",
+          "passage": "HTTP 404 Not Found — confirma que 1535 es una errata inexistente en ORCID.",
+          "relationship": "contradicts",
+          "verification": "metadata_checked",
+          "licenseStatus": "not_applicable"
+        }
+      ],
+      "owner": "Edwin Oswaldo Castillo Trejo",
+      "createdAt": "2026-12-28T03:46:57.172Z",
+      "updatedAt": "2026-12-28T03:46:57.172Z",
+      "review": {
+        "reviewState": "reviewed",
+        "reviewedAt": "2026-12-28T03:46:57.172Z",
+        "method": "Verificación automatizada HTTP GET contra pub.orcid.org/v3.0",
+        "limitations": [
+          "No sustituye ratificación institucional externa"
+        ]
+      },
+      "implementation": {
+        "repository": "AnubisVillasenor1/desarrollo-tamv-online-network",
+        "commit": null,
+        "artifact": "server/liveResearch.ts",
+        "testEvidence": [
+          "GET /api/gov/v1/research/live -> ORCID 200/404"
+        ]
+      },
+      "licenseStatus": "verified",
+      "privacyStatus": "reviewed",
+      "tags": [
+        "identidad",
+        "orcid",
+        "fase-0"
+      ],
+      "integritySha256": "30fc054e1eb69abc4a858e352f8befc10355f65efc3c875a6c0ee5d99a22ad5b"
+    },
+    {
+      "schemaVersion": "tamv.claim-ledger.entry.v1",
+      "claimId": "claim:msr-fiat-no-crypto",
+      "claim": "TAMV MSR 0.3.0 es un registro append-only de partida doble en moneda fiat (MXN, USD, EUR) sin criptomonedas, tokens, minería ni gas.",
+      "language": "es",
+      "status": "implemented",
+      "sources": [
+        {
+          "sourceId": "tamv-msr-readme",
+          "sourceType": "file",
+          "locator": "https://github.com/AnubisVillasenor1/desarrollo-tamv-online-network/blob/main/tamv-msr/README.md",
+          "passage": "No hay moneda, token, minería, gas ni anclaje a Ethereum u otra cadena pública.",
+          "relationship": "supports",
+          "verification": "passage_checked",
+          "licenseStatus": "verified"
+        }
+      ],
+      "contraryEvidence": [],
+      "owner": "TAMV MSR Pilot",
+      "createdAt": "2026-12-28T03:46:57.172Z",
+      "updatedAt": "2026-12-28T03:46:57.172Z",
+      "review": {
+        "reviewState": "reviewed",
+        "reviewedAt": "2026-12-28T03:46:57.172Z",
+        "method": "Lectura directa del repositorio Apache-2.0",
+        "limitations": [
+          "No constituye regalía legal sobre código Apache-2.0 ni promesa de pago"
+        ]
+      },
+      "implementation": {
+        "repository": "AnubisVillasenor1/desarrollo-tamv-online-network",
+        "commit": null,
+        "artifact": "tamv-msr/msr/ledger.py",
+        "testEvidence": [
+          "server/desarrolloBridge.ts balanced double-entry check"
+        ]
+      },
+      "licenseStatus": "verified",
+      "privacyStatus": "reviewed",
+      "tags": [
+        "msr",
+        "economia",
+        "fiat"
+      ],
+      "integritySha256": "8095c5d0da41f13f8c2e76ef304c091bb12556d2e4466ad2711d71f09f1fb698"
+    },
+    {
+      "schemaVersion": "tamv.claim-ledger.entry.v1",
+      "claimId": "claim:groups-proposal-only",
+      "claim": "Los 7 grupos de trabajo F1–F7 tienen autoridad proposal-only y no representan un órgano ratificado ni una entidad legal constituida.",
+      "language": "es",
+      "status": "specified",
+      "sources": [
+        {
+          "sourceId": "community-groups-json",
+          "sourceType": "file",
+          "locator": "src/data/desarrolloRepo/community-groups.json",
+          "passage": "status: proposed, ratification: none, legalEntity: null, decisionAuthority: proposal-only.",
+          "relationship": "supports",
+          "verification": "passage_checked",
+          "licenseStatus": "verified"
+        }
+      ],
+      "contraryEvidence": [],
+      "owner": null,
+      "createdAt": "2026-12-28T03:46:57.172Z",
+      "updatedAt": "2026-12-28T03:46:57.172Z",
+      "review": {
+        "reviewState": "reviewed",
+        "reviewedAt": "2026-12-28T03:46:57.172Z",
+        "method": "Integración directa desde data/community/groups.json",
+        "limitations": [
+          "Pendiente de acta de asamblea y ratificación firmada"
+        ]
+      },
+      "implementation": {
+        "repository": "AnubisVillasenor1/desarrollo-tamv-online-network",
+        "commit": null,
+        "artifact": "src/data/desarrolloRepo/community-groups.json",
+        "testEvidence": [
+          "7/7 grupos verificados con decisionAuthority=proposal-only"
+        ]
+      },
+      "licenseStatus": "verified",
+      "privacyStatus": "not_applicable",
+      "tags": [
+        "gobernanza",
+        "heptafederacion"
+      ],
+      "integritySha256": "7d0cc6c771748d877fff87ec8622b806a0c51378648d52f3ff5817561b36c57d"
+    }
+  ],
+  "msrEntries": [
+    {
+      "index": 0,
+      "entryId": "MSR-MY6QK5QS-F778",
+      "currency": "MXN",
+      "description": "Piloto FairSplit 75/25 — Archivo Panteón Inglés (partida doble fiat)",
+      "reference": "PILOT-MSR-001",
+      "postings": [
+        {
+          "account": "caja:ingresos_piloto_mxn",
+          "debit": 10000,
+          "credit": 0
+        },
+        {
+          "account": "creador:rdm_archivo_mxn",
+          "debit": 0,
+          "credit": 7500
+        },
+        {
+          "account": "infraestructura:tamv_mxn",
+          "debit": 0,
+          "credit": 2500
+        }
+      ],
+      "totalDebit": 10000,
+      "totalCredit": 10000,
+      "balanced": true,
+      "timestamp": "2026-12-28T03:46:57.173Z",
+      "prevHash": "0000000000000000000000000000000000000000000000000000000000000000",
+      "hash": "7d3d31948849ba17e62e3aa306214dcb9a97adcf9053273d612a5f2a262840ee"
+    },
+    {
+      "index": 1,
+      "entryId": "MSR-MY6QSFMN-8F0E",
+      "currency": "MXN",
+      "description": "FairSplit 75/25 — Archivo comunitario Panteón Inglés (demo)",
+      "reference": "FS-MY5HFEU8-54E8",
+      "postings": [
+        {
+          "account": "caja:fairsplit_mxn",
+          "debit": 10000,
+          "credit": 0
+        },
+        {
+          "account": "creador:rdm-3fcd9ad4cbf5_mxn",
+          "debit": 0,
+          "credit": 7500
+        },
+        {
+          "account": "infraestructura:tamv_mxn",
+          "debit": 0,
+          "credit": 2500
+        }
+      ],
+      "totalDebit": 10000,
+      "totalCredit": 10000,
+      "balanced": true,
+      "timestamp": "2026-12-28T03:53:23.231Z",
+      "prevHash": "7d3d31948849ba17e62e3aa306214dcb9a97adcf9053273d612a5f2a262840ee",
+      "hash": "7eba794ecfdf47697a8523dc17145c8703af715f437c79bf4bbcbe5b452087d6"
+    },
+    {
+      "index": 2,
+      "entryId": "MSR-MY6QSJAQ-6095",
+      "currency": "MXN",
+      "description": "FairSplit 75/25 — Proyecto colaborativo",
+      "reference": "FS-MY6QSJ9L-2046",
+      "postings": [
+        {
+          "account": "caja:fairsplit_mxn",
+          "debit": 1,
+          "credit": 0
+        },
+        {
+          "account": "creador:smoke_creator_mxn",
+          "debit": 0,
+          "credit": 0.75
+        },
+        {
+          "account": "infraestructura:tamv_mxn",
+          "debit": 0,
+          "credit": 0.25
+        }
+      ],
+      "totalDebit": 1,
+      "totalCredit": 1,
+      "balanced": true,
+      "timestamp": "2026-12-28T03:53:27.986Z",
+      "prevHash": "7eba794ecfdf47697a8523dc17145c8703af715f437c79bf4bbcbe5b452087d6",
+      "hash": "613c79fec20932319c4e895bfc45e22dd5d7054fa3fbd650195bed8d8e211cc6"
+    },
+    {
+      "index": 3,
+      "entryId": "MSR-MY6QSSN4-0E04",
+      "currency": "MXN",
+      "description": "FairSplit 75/25 — Proyecto colaborativo",
+      "reference": "FS-MY6QSSN1-D6C1",
+      "postings": [
+        {
+          "account": "caja:fairsplit_mxn",
+          "debit": 1,
+          "credit": 0
+        },
+        {
+          "account": "creador:smoke_creator_mxn",
+          "debit": 0,
+          "credit": 0.75
+        },
+        {
+          "account": "infraestructura:tamv_mxn",
+          "debit": 0,
+          "credit": 0.25
+        }
+      ],
+      "totalDebit": 1,
+      "totalCredit": 1,
+      "balanced": true,
+      "timestamp": "2026-12-28T03:53:40.096Z",
+      "prevHash": "613c79fec20932319c4e895bfc45e22dd5d7054fa3fbd650195bed8d8e211cc6",
+      "hash": "f261b5d601e400770aeb5744999ffe0c9b99e0987c28701774400c670f186e5e"
+    },
+    {
+      "index": 4,
+      "entryId": "MSR-MY6QT0T8-628C",
+      "currency": "MXN",
+      "description": "FairSplit 75/25 — Smoke Test FairSplit",
+      "reference": "FS-MY6QT0T7-AA8D",
+      "postings": [
+        {
+          "account": "caja:fairsplit_mxn",
+          "debit": 1000,
+          "credit": 0
+        },
+        {
+          "account": "creador:smoke_creator_mxn",
+          "debit": 0,
+          "credit": 750
+        },
+        {
+          "account": "infraestructura:tamv_mxn",
+          "debit": 0,
+          "credit": 250
+        }
+      ],
+      "totalDebit": 1000,
+      "totalCredit": 1000,
+      "balanced": true,
+      "timestamp": "2026-12-28T03:53:50.684Z",
+      "prevHash": "f261b5d601e400770aeb5744999ffe0c9b99e0987c28701774400c670f186e5e",
+      "hash": "fe1901b822d47d4f039d08950bad5e5703a026e29f4ad01dc30eb2c8ade47d85"
+    }
+  ]
+}

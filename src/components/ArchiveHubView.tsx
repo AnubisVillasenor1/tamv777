@@ -3,6 +3,7 @@ import { PanoramaView } from './PanoramaView';
 import { ProfilesView } from './ProfilesView';
 import { ConstellationView } from './ConstellationView';
 import { FederationsView } from './FederationsView';
+import { RepoActivityCharts } from './RepoActivityCharts';
 import type { GitHubProfile, RepoRecord, TamvDataset } from '../types';
 
 interface ArchiveHubViewProps {
@@ -15,7 +16,7 @@ interface ArchiveHubViewProps {
   lastSyncedLabel: string;
 }
 
-type ArchiveTab = 'panorama' | 'perfiles' | 'constelacion' | 'federaciones';
+type ArchiveTab = 'panorama' | 'actividad' | 'perfiles' | 'constelacion' | 'federaciones';
 
 export function ArchiveHubView({
   data,
@@ -42,6 +43,7 @@ export function ArchiveHubView({
           <div className="inline-flex flex-wrap rounded-md border border-border-hairline bg-obsidian p-0.5">
             {([
               { id: 'panorama', label: 'Panorama' },
+              { id: 'actividad', label: `Actividad (${repos.length})` },
               { id: 'perfiles', label: `Repos (${repos.length})` },
               { id: 'constelacion', label: 'Constelación (27)' },
               { id: 'federaciones', label: 'Registro (66)' },
@@ -74,6 +76,11 @@ export function ArchiveHubView({
           }}
           onOpenProject={handleOpenProject}
         />
+      )}
+      {subTab === 'actividad' && (
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-10">
+          <RepoActivityCharts repos={repos} />
+        </div>
       )}
       {subTab === 'perfiles' && <ProfilesView profiles={profiles} repos={repos} />}
       {subTab === 'constelacion' && (

@@ -577,7 +577,7 @@ export function GovernanceView({ onKernelUpdate }: GovernanceViewProps) {
       setFsTitle('');
       setFsNote('');
       flash(
-        `FairSplit ${res.entry.creatorPct}/${res.entry.infraPct} registrado: $${res.entry.creatorAmountMxn.toLocaleString('es-MX')} MXN para el creador.`
+        `FairSplit ${res.entry.creatorPct}/${res.entry.infraPct} registrado: $${res.entry.creatorAmountMxn.toLocaleString('es-MX')} MXN para el creador${res.msrEntry ? ` · Asiento MSR ${res.msrEntry.entryId}` : ''}.`
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Error al registrar FairSplit.');
@@ -1579,6 +1579,9 @@ export function GovernanceView({ onKernelUpdate }: GovernanceViewProps) {
                   </div>
                   <div className="font-mono text-[10px] text-ink-subtle truncate">
                     EOCT {f.eoctId} · recibo {f.receiptHashSha256.slice(0, 14)}…
+                    {f.msrEntryId ? (
+                      <span className="text-teal"> · MSR {f.msrEntryId}</span>
+                    ) : null}
                   </div>
                 </div>
               ))}

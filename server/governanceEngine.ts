@@ -169,6 +169,8 @@ export interface FairSplitEntry {
   createdAt: string;
   eoctId: string;
   receiptHashSha256: string;
+  msrEntryId?: string | null;
+  msrReference?: string | null;
 }
 
 export interface SignedReleaseManifest {
@@ -456,15 +458,17 @@ function sha256Hex(input: string): string {
 }
 
 export class GovernanceEngine {
-  private readonly persistPath = path.resolve(process.cwd(), '.tamv_governance_state.json');
-  private readonly keyPath = path.resolve(process.cwd(), '.tamv_governance_key.pem');
+  private readonly persistPath: string;
+  private readonly keyPath: string;
   private readonly keyPair: crypto.KeyPairKeyObjectResult;
   private readonly publicKeyPem: string;
   private readonly publicKeyFingerprint: string;
   private readonly contracts: GovernSpecContract[];
   private data: PersistedGovData;
 
-  constructor() {
+  constructor(options?: { persistPath?: string; keyPath?: string }) {
+    this.persistPath = options?.persistPath ?? path.resolve(process.cwd(), '.tamv_governance_state.json');
+    this.keyPath = options?.keyPath ?? path.resolve(process.cwd(), '.tamv_governance_key.pem');
     this.keyPair = this.loadOrCreateKeyPair();
     this.publicKeyPem = this.keyPair.publicKey.export({ type: 'spki', format: 'pem' }).toString();
     this.publicKeyFingerprint = sha256Hex(this.publicKeyPem);
@@ -1062,10 +1066,46 @@ export class GovernanceEngine {
       createdAt,
       eoctId: eoct.eoctId,
       receiptHashSha256: sha256Hex(`${id}|${totalMxn}|${creatorAmountMxn}|${infraAmountMxn}|${eoct.hash}`),
+      msrEntryId: null,
+      msrReference: null,
     };
     this.data.fairsplit.unshift(entry);
     this.saveState();
     return { entry, eoct };
+  }
+
+  linkFairSplitMsr(fairSplitId: string, msrEntryId: string, msrReference: string): FairSplitEntry | null {
+    const entry = this.data.fairsplit.find((f) => f.id === fairSplitId);
+    if (!entry) return null;
+    entry.msrEntryId = msrEntryId;
+    entry.msrReference = msrReference;
+    this.saveState();
+    return entry;
+  }
+
+  exportRawState(): PersistedGovData {
+    return structuredClone(this.data);
+  }
+
+  restoreRawState(incoming: Partial<PersistedGovData>): { ok: boolean; error?: string } {
+    if (!incoming || !Array.isArray(incoming.tuples) || !Array.isArray(incoming.eoct)) {
+      return { ok: false, error: 'El respaldo de gobernanza no contiene arreglos válidos de tuplas y EOCT.' };
+    }
+    this.data = {
+      tuples: incoming.tuples,
+      eoct: incoming.eoct,
+      passports: Array.isArray(incoming.passports) ? incoming.passports : [],
+      fairsplit: Array.isArray(incoming.fairsplit) ? incoming.fairsplit : [],
+      policyRules: Array.isArray(incoming.policyRules) && incoming.policyRules.length > 0
+        ? incoming.policyRules
+        : structuredClone(DEFAULT_POLICY_RULES),
+      signedRelease: incoming.signedRelease ?? null,
+      reputationBySkill: incoming.reputationBySkill && typeof incoming.reputationBySkill === 'object'
+        ? incoming.reputationBySkill
+        : {},
+    };
+    this.saveState();
+    return { ok: true };
   }
 
   signReleaseManifest(): SignedReleaseManifest {

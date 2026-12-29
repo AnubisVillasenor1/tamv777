@@ -1,0 +1,122 @@
+{
+  "schema": "tamv.toip-rpr.v0.4",
+  "records": [
+    {
+      "recordId": "TOIP-0001-4A8121",
+      "version": "TOIP-0.4",
+      "classification": "PRIMARY",
+      "issuer": "tamv:anubis-villasenor",
+      "issuerTrusted": true,
+      "parents": [],
+      "title": "Declaración Constitucional PNSAO — TAMV Online Network",
+      "mimeType": "text/plain; charset=utf-8",
+      "byteLength": 310,
+      "sha256": "4a81217f50eeccbb2c0a9dc3c8ca0bc4d65ed182793016911555824518b76c6f",
+      "sha512": "e52988ecc23368341db56a24a1466cd5c70d5f4a365765ed178954eebb8baf7a8717ed10dfee8ee9193af25a246e58dd0c89d4ac18cc8d3a91402c2325754a87",
+      "contentPreview": "Principio de No Sustitución de Autoridad de Origen (PNSAO): todo registro primario conserva su identidad, hash SHA-256/SHA-512 y firma Ed25519 independiente. Ningún documento derivado puede suplantar ni heredar automáticamente la autoridad del origen primario sin revisión humana y verificación de cadena.",
+      "contentNormalized": "Principio de No Sustitución de Autoridad de Origen (PNSAO): todo registro primario conserva su identidad, hash SHA-256/SHA-512 y firma Ed25519 independiente. Ningún documento derivado puede suplantar ni heredar automáticamente la autoridad del origen primario sin revisión humana y verificación de cadena.",
+      "metadata": {
+        "territorio": "Real del Monte, Hidalgo",
+        "licencia": "CC BY 4.0 (investigación)"
+      },
+      "createdAt": "2026-12-28T06:45:28.334Z",
+      "anchorStatus": "LOCAL_ONLY",
+      "semanticReviewed": false,
+      "humanApproved": false,
+      "contested": false,
+      "keyFingerprintSha256": "13533e61f65bfa0b81ad5184add634d69a4440d515b6c0a8e96abf36c9bf593a",
+      "merkleIndex": 0,
+      "leafHash": "8806e40cc42bfb9eb986771b5727c72296f411a7181b09bd4bb2e1a27ceff088",
+      "signatureEd25519Base64": "1qmxEj0BKC7Nc0oQw4q0w4ErJshRE0hj+02+jqOS8f8mE7LQxLnOLUY0g12SCKLYOf57aeUExukm/k0LIlHFCQ==",
+      "merkleRootAtRegistration": "8806e40cc42bfb9eb986771b5727c72296f411a7181b09bd4bb2e1a27ceff088"
+    },
+    {
+      "recordId": "TOIP-0002-42058B",
+      "version": "TOIP-0.4",
+      "classification": "DERIVED",
+      "issuer": "tamv:bookpi-authority",
+      "issuerTrusted": true,
+      "parents": [
+        "TOIP-0001-4A8121"
+      ],
+      "title": "Resumen Operativo Derivado TOIP-RPR 0.4",
+      "mimeType": "text/plain; charset=utf-8",
+      "byteLength": 267,
+      "sha256": "42058b42e3dd11cb68548837bc8434886824605e05403c7d78d25623c15e38e2",
+      "sha512": "484b659728c941e9954e97d665b2fb87c6efe433840d7da39e311e0939286defc4b6bc3b091994bae1e17b6aac07184733270447adb8ee892f292797208dff27",
+      "contentPreview": "Síntesis técnica derivada del documento constitucional PNSAO para operación local en TAMV OS. Separa verificación de contenido, firma Ed25519, árbol Merkle, revisión semántica heurística y aprobación humana. No certifica verdad ni anclaje blockchain externo.",
+      "contentNormalized": "Síntesis técnica derivada del documento constitucional PNSAO para operación local en TAMV OS. Separa verificación de contenido, firma Ed25519, árbol Merkle, revisión semántica heurística y aprobación humana. No certifica verdad ni anclaje blockchain externo.",
+      "metadata": {
+        "transformacion": "sintesis_tecnica",
+        "alcance": "mvp_local"
+      },
+      "createdAt": "2026-12-28T06:45:28.335Z",
+      "anchorStatus": "LOCAL_ONLY",
+      "semanticReviewed": false,
+      "humanApproved": false,
+      "contested": false,
+      "keyFingerprintSha256": "13533e61f65bfa0b81ad5184add634d69a4440d515b6c0a8e96abf36c9bf593a",
+      "merkleIndex": 1,
+      "leafHash": "9ace015b2d14f9d2e7a75746aee29e1655172f8b1714c96d90c57af15c29b1da",
+      "signatureEd25519Base64": "BP0rAsKsjJaBn/G/saLq3R+NOwv7o21NugCPp2tm3UELdN2UwrZWPkkvPyEsJnCjgUMaJF6UccjOKBkP1edzDw==",
+      "merkleRootAtRegistration": "cdd0c931519bbc67a055c64104f2589c2a8e60c60cc409722c08729e27524e82"
+    }
+  ],
+  "rprReceipts": [
+    {
+      "rprId": "RPR-0001",
+      "schema": "toip.rpr.v0.4",
+      "createdAt": "2026-12-28T06:45:28.336Z",
+      "sourceAsset": {
+        "assetId": "asset-pnsao-001",
+        "title": "Declaración Constitucional PNSAO — TAMV Online Network",
+        "uriOrRef": "toip://TOIP-0001-4A8121",
+        "license": "CC BY 4.0 (documentación de investigación; software sujeto a licencia de repo)",
+        "sha256": "4a81217f50eeccbb2c0a9dc3c8ca0bc4d65ed182793016911555824518b76c6f",
+        "toipRecordId": "TOIP-0001-4A8121"
+      },
+      "session": {
+        "sessionId": "rs-seed-2026-12",
+        "researcher": "Edwin Oswaldo Castillo Trejo (Anubis Villaseñor)",
+        "objective": "Inicializar la cadena de procedencia de investigación TOIP-RPR 0.4 en entorno local.",
+        "startedAt": "2026-12-28T06:45:28.336Z"
+      },
+      "transformation": {
+        "transformId": "tr-seed-001",
+        "kind": "synthesis",
+        "description": "Derivación local del manifiesto PNSAO hacia esquema operativo verificable.",
+        "inputRecordIds": [
+          "TOIP-0001-4A8121"
+        ],
+        "toolOrModel": "toip-engine-deterministic-v0.4"
+      },
+      "claims": [
+        {
+          "claimId": "CLM-RPR-001",
+          "statement": "Los registros primarios no declaran padres y los derivados exigen referencias existentes.",
+          "epistemicStatus": "verified_local",
+          "supportingRecordIds": [
+            "TOIP-0001-4A8121",
+            "TOIP-0002-42058B"
+          ]
+        },
+        {
+          "claimId": "CLM-RPR-002",
+          "statement": "El anclaje en blockchain externa permanece no desplegado en este entorno local.",
+          "epistemicStatus": "reported",
+          "supportingRecordIds": [
+            "TOIP-0002-42058B"
+          ]
+        }
+      ],
+      "receiptSha256": "af40e76aeefe879fd66ec5751e26c72dad763a82590b31384aa3fd7a50a47143",
+      "signatureEd25519Base64": "0F/FEb1N6a6Z8UatrcZkfmINKUAWrPFW26hUTbcfPLT3Ne351LYaqoilWi+S66LxPFL9oCGeryi6LGKeG/qCCA==",
+      "keyFingerprintSha256": "13533e61f65bfa0b81ad5184add634d69a4440d515b6c0a8e96abf36c9bf593a"
+    }
+  ],
+  "trustedIssuers": [
+    "tamv:anubis-villasenor",
+    "tamv:bookpi-authority",
+    "tamv:rdm-digital-hub"
+  ]
+}

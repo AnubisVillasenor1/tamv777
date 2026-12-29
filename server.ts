@@ -8,6 +8,7 @@ import {
   appendReceipt,
   buildBookPiCsv,
   buildSignedAuditBundle,
+  canonicalizeJson,
   computeMerkleRoot,
   createSeedState,
   detectPromptInjection,
@@ -17,10 +18,12 @@ import {
   recoverExpiredBreakers,
   redactMexicanPii,
   saveState,
+  sha256,
   transmitToNode,
   validateMdX4Contract,
   verifyLedger,
   type IsabellaChatMessage,
+  type IsabellaGovernanceCheck,
   type IsabellaProposal,
   type IsabellaToolTrace,
   type PipelineTraceStep,
@@ -48,6 +51,23 @@ import {
   type SkillId,
 } from './server/governanceEngine.ts';
 import { fetchLiveResearch } from './server/liveResearch.ts';
+import { DesarrolloBridge } from './server/desarrolloBridge.ts';
+import { EvidenceEngine, analyzeBytePatching } from './server/evidenceEngine.ts';
+import { ToipEngine } from './server/toipEngine.ts';
+import {
+  FoundationalOmegaOrchestrator,
+  type OmegaModelAdapter,
+} from './server/foundationalOmega.ts';
+import {
+  ObservabilityEngine,
+  detectGenesisPolicyConflicts,
+  type GenesisAgentEntry,
+} from './server/observabilityEngine.ts';
+import {
+  OsoPandaCoreEngine,
+  isValidRepoName,
+  sanitizeString,
+} from './server/osopandaCore.ts';
 
 const PORT = Number(process.env.PORT || 3000);
 const ai = new GoogleGenAI({
@@ -63,6 +83,163 @@ const trki = new TrkiCryptoAndGovernance(
   haal.getRuntimes().map((r) => ({ id: r.id, federationId: r.federationId }))
 );
 const gov = new GovernanceEngine();
+const desarrollo = new DesarrolloBridge();
+const evidence = new EvidenceEngine();
+const toip = new ToipEngine();
+const observability = new ObservabilityEngine();
+const osopanda = new OsoPandaCoreEngine();
+
+const omegaExternalGeminiAdapter: OmegaModelAdapter = {
+  id: 'gemini-external-helium',
+  label: 'Gemini Externo (gemini-helium, sujeto a allowExternal)',
+  isExternal: true,
+  generate: async ({ systemInstruction, prompt, untrustedContextBlock }) => {
+    if (!process.env.GEMINI_API_KEY) {
+      throw new Error('EXTERNAL_KEY_MISSING');
+    }
+    const combinedInput = untrustedContextBlock
+      ? `${untrustedContextBlock}\n\nSolicitud del usuario:\n${prompt}`
+      : prompt;
+    const interaction = await ai.interactions.create({
+      model: 'gemini-helium',
+      system_instruction: systemInstruction,
+      input: combinedInput,
+      store: false,
+    });
+    const text = interaction.output_text?.trim();
+    if (!text) throw new Error('EMPTY_EXTERNAL_OUTPUT');
+    return text;
+  },
+};
+
+const omega = new FoundationalOmegaOrchestrator({
+  adapters: [omegaExternalGeminiAdapter],
+  policyVersion: 'omega-policy-v1.0-default-deny',
+  defaultTimeoutMs: 8000,
+  maxConcurrency: 8,
+  cacheTtlMs: 60_000,
+  breakerFailureThreshold: 2,
+  breakerCooldownMs: 20_000,
+  onAttempt: (trace, meta) => {
+    observability.ingestEvent({
+      federation: 'F4',
+      service: 'isabella-omega',
+      operation: `adapter:${trace.adapterId}:${trace.outcome}`,
+      latencyMs: trace.latencyMs,
+      severity:
+        trace.outcome === 'ERROR' || trace.outcome === 'TIMEOUT'
+          ? 'WARN'
+          : 'INFO',
+      payload: {
+        requestId: meta.requestId,
+        adapterId: trace.adapterId,
+        isExternal: trace.isExternal,
+        allowExternal: meta.allowExternal,
+        outcome: trace.outcome,
+        errorCode: trace.errorCode ?? null,
+      },
+      governance: {
+        decision: trace.outcome === 'BLOCKED_EXTERNAL_NOT_AUTHORIZED' ? 'DENY' : 'NOT_EVALUATED',
+        authorizationVerified: trace.outcome === 'BLOCKED_EXTERNAL_NOT_AUTHORIZED',
+        policyRef: trace.outcome === 'BLOCKED_EXTERNAL_NOT_AUTHORIZED' ? 'omega-default-deny-external' : null,
+      },
+    });
+  },
+});
+
+// Sync any existing FairSplit entries into the unified MSR 0.3.0 ledger on boot
+for (const fsEntry of gov.getSnapshot().fairsplit) {
+  if (!fsEntry.msrEntryId) {
+    const msrOut = desarrollo.recordFairSplitMsr({
+      fairSplitId: fsEntry.id,
+      projectTitle: fsEntry.projectTitle,
+      creatorDid: fsEntry.creatorDid,
+      totalMxn: fsEntry.totalMxn,
+      creatorAmountMxn: fsEntry.creatorAmountMxn,
+      infraAmountMxn: fsEntry.infraAmountMxn,
+      creatorPct: fsEntry.creatorPct,
+      infraPct: fsEntry.infraPct,
+    });
+    if (msrOut.ok && msrOut.entry) {
+      gov.linkFairSplitMsr(fsEntry.id, msrOut.entry.entryId, msrOut.entry.reference);
+    }
+  }
+}
+
+function evaluateIsabellaGovernance(params: {
+  titulo: string;
+  resumen: string;
+  riesgo: 'bajo' | 'medio' | 'alto';
+  tipo: 'expediente' | 'alerta';
+  federacion: string;
+  hasRawPii: boolean;
+}): IsabellaGovernanceCheck {
+  const isAlert = params.tipo === 'alerta';
+  const autonomyLevel: AutonomyLevel = params.riesgo === 'alto' ? 'L3' : 'L2';
+  const riskScore = params.riesgo === 'alto' ? 0.82 : params.riesgo === 'medio' ? 0.52 : 0.24;
+  const skillId: SkillId = isAlert ? 'SK-HUMAN' : 'SK-CONTENT';
+  const requestedTool = isAlert ? 'escalation_router' : 'text_generator';
+  const snippet = `${params.titulo}\n${params.resumen}`;
+
+  const govOut = gov.evaluateTuple({
+    skillId,
+    autonomyLevel,
+    riskScore,
+    biasFlag: false,
+    explainabilityScore: params.riesgo === 'alto' ? 0.86 : 0.91,
+    consentGranted: state.consentimientoGlobalML,
+    containsRawPii: params.hasRawPii,
+    requestedTool,
+    externalNetwork: false,
+    humanApproved: false,
+    actorId: 'isabella-ai-agent',
+    actionSummary: snippet.slice(0, 380),
+    ppp: {
+      provenance: `isabella-gemini:${params.federacion}`,
+      place: 'Real del Monte, Hidalgo, MX',
+      purpose: isAlert ? 'propuesta_alerta_hitl' : 'propuesta_expediente_hitl',
+    },
+  });
+
+  const qOut = desarrollo.evaluateQuarantine({
+    author: 'isabella-ai-agent',
+    filePath: `isabella/proposals/${params.tipo}-${params.federacion.toLowerCase()}.json`,
+    snippet,
+  });
+
+  evidence.recordDecisionTrace({
+    proposer: 'isabella-model',
+    authorizer: qOut.verdict === 'QUARANTINE' ? 'quarantine-gate' : 'hypercore-gov',
+    executor: govOut.tuple.status === 'DENIED' ? 'ninguno' : 'hitl-queue',
+    intent: params.titulo,
+    reasoningSummary: `Gobernanza ${govOut.tuple.status} (${govOut.tuple.autonomyLevel}/${govOut.tuple.skillId}) · Cuarentena ${qOut.verdict}${govOut.tuple.violations.length ? ` · Violaciones: ${govOut.tuple.violations.length}` : ''}.`,
+    action: `isabella:propose_${params.tipo}`,
+    outcome:
+      govOut.tuple.status === 'DENIED'
+        ? 'DENIED'
+        : qOut.verdict === 'QUARANTINE'
+          ? 'QUARANTINE'
+          : govOut.tuple.status === 'PENDING_HUMAN'
+            ? 'PENDING_HUMAN'
+            : 'ALLOWED',
+    sourceTextForByteDigest: `${params.titulo}\n${params.resumen}`,
+    tupleId: govOut.tuple.decisionId,
+    quarantineVerdict: qOut.verdict,
+    referenceId: govOut.eoct.eoctId,
+  });
+
+  return {
+    tupleId: govOut.tuple.decisionId,
+    skillId: govOut.tuple.skillId,
+    autonomyLevel: govOut.tuple.autonomyLevel,
+    tupleStatus: govOut.tuple.status,
+    violations: govOut.tuple.violations,
+    quarantineVerdict: qOut.verdict,
+    quarantineReasons: qOut.reasons,
+    eoctId: govOut.eoct.eoctId,
+    checkedAt: new Date().toISOString(),
+  };
+}
 
 function persist() {
   saveState(state);
@@ -301,6 +478,14 @@ function executeIsabellaTool(
       ? rawArgs.pasosPropuestos.map((p) => String(p)).slice(0, 5)
       : ['Revisar alcance y consentimiento territorial'];
 
+    const govCheck = evaluateIsabellaGovernance({
+      titulo,
+      resumen,
+      riesgo,
+      tipo: 'expediente',
+      federacion: fed,
+      hasRawPii: false,
+    });
     const proposal: IsabellaProposal = {
       id: makeId('ISA'),
       creadoIso: new Date().toISOString(),
@@ -321,19 +506,20 @@ function executeIsabellaTool(
       alertaGeneradaId: null,
       tipoAccion: 'expediente',
       receiptId: null,
+      gobernanza: govCheck,
     };
     const receipt = appendReceipt(state, {
       actor: 'Isabella Chat (gemini-helium)',
       federation: 'F1',
       action: 'isabella:borrador_expediente',
       kind: 'isabella',
-      payloadSummary: `Borrador HITL ${proposal.id}: ${titulo}`,
+      payloadSummary: `Borrador HITL ${proposal.id} [${govCheck.tupleStatus} · Q:${govCheck.quarantineVerdict}]: ${titulo}`,
     });
     proposal.receiptId = receipt.id;
     state.propuestasIsabella.unshift(proposal);
     return {
-      result: { estado: 'en_cola_hitl', proposalId: proposal.id, titulo, tipo: 'expediente' },
-      resumenResultado: `Borrador de expediente ${proposal.id} enviado a cola HITL`,
+      result: { estado: 'en_cola_hitl', proposalId: proposal.id, titulo, tipo: 'expediente', gobernanza: govCheck },
+      resumenResultado: `Borrador ${proposal.id} (${govCheck.tupleStatus} · Q:${govCheck.quarantineVerdict}) enviado a HITL`,
       propuestaId: proposal.id,
     };
   }
@@ -344,6 +530,14 @@ function executeIsabellaTool(
     const nivelRaw = String(rawArgs.nivel ?? 'atencion');
     const nivel: 'info' | 'atencion' | 'critica' =
       nivelRaw === 'info' || nivelRaw === 'critica' ? nivelRaw : 'atencion';
+    const govCheck = evaluateIsabellaGovernance({
+      titulo,
+      resumen,
+      riesgo: nivel === 'critica' ? 'alto' : nivel === 'atencion' ? 'medio' : 'bajo',
+      tipo: 'alerta',
+      federacion: 'F5',
+      hasRawPii: false,
+    });
     const proposal: IsabellaProposal = {
       id: makeId('ISA'),
       creadoIso: new Date().toISOString(),
@@ -368,19 +562,20 @@ function executeIsabellaTool(
       tipoAccion: 'alerta',
       nivelAlerta: nivel,
       receiptId: null,
+      gobernanza: govCheck,
     };
     const receipt = appendReceipt(state, {
       actor: 'Isabella Chat (gemini-helium)',
       federation: 'F1',
       action: 'isabella:borrador_alerta',
       kind: 'isabella',
-      payloadSummary: `Borrador de alerta HITL ${proposal.id} [${nivel}]: ${titulo}`,
+      payloadSummary: `Borrador de alerta HITL ${proposal.id} [${nivel} · ${govCheck.tupleStatus} · Q:${govCheck.quarantineVerdict}]: ${titulo}`,
     });
     proposal.receiptId = receipt.id;
     state.propuestasIsabella.unshift(proposal);
     return {
-      result: { estado: 'en_cola_hitl', proposalId: proposal.id, titulo, tipo: 'alerta', nivel },
-      resumenResultado: `Borrador de alerta ${proposal.id} (${nivel}) enviado a cola HITL`,
+      result: { estado: 'en_cola_hitl', proposalId: proposal.id, titulo, tipo: 'alerta', nivel, gobernanza: govCheck },
+      resumenResultado: `Borrador alerta ${proposal.id} (${nivel} · ${govCheck.tupleStatus}) enviado a HITL`,
       propuestaId: proposal.id,
     };
   }
@@ -394,7 +589,41 @@ function executeIsabellaTool(
 
 async function createApp() {
   const app = express();
-  app.use(express.json({ limit: '1mb' }));
+  app.use(express.json({ limit: '8mb' }));
+
+  // Lightweight native observability middleware — strictly Observability != Authorization
+  app.use((req, res, next) => {
+    if (!req.path.startsWith('/api/') || req.path === '/api/obs/v1/state') {
+      next();
+      return;
+    }
+    const start = process.hrtime.bigint();
+    res.on('finish', () => {
+      const elapsedMs = Number(process.hrtime.bigint() - start) / 1_000_000;
+      const fed = req.path.startsWith('/api/isabella') || req.path.startsWith('/api/omega')
+        ? 'F4'
+        : req.path.startsWith('/api/gov') || req.path.startsWith('/api/desarrollo')
+          ? 'F2'
+          : req.path.startsWith('/api/toip') || req.path.startsWith('/api/evidence')
+            ? 'F6'
+            : 'F1';
+      observability.ingestEvent({
+        federation: fed,
+        service: 'tamv-express-api',
+        operation: req.path,
+        method: req.method,
+        statusCode: res.statusCode,
+        latencyMs: elapsedMs,
+        payload: { queryKeys: Object.keys(req.query ?? {}) },
+        governance: {
+          decision: 'NOT_EVALUATED',
+          authorizationVerified: false,
+          policyRef: null,
+        },
+      }, false);
+    });
+    next();
+  });
 
   // ── Full live state snapshot ──
   app.get('/api/kernel/state', (_req, res) => {
@@ -743,6 +972,14 @@ async function createApp() {
     const sanitized = redactMexicanPii(prompt.trim());
     try {
       const output = await askIsabellaGemini(sanitized.redactedText, String(territorio));
+      const govCheck = evaluateIsabellaGovernance({
+        titulo: output.titulo,
+        resumen: output.resumen,
+        riesgo: output.riesgo,
+        tipo: 'expediente',
+        federacion: output.federacionObjetivo,
+        hasRawPii: false,
+      });
       const proposal: IsabellaProposal = {
         id: makeId('ISA'),
         creadoIso: new Date().toISOString(),
@@ -761,13 +998,14 @@ async function createApp() {
         resueltaIso: null,
         expedienteGeneradoId: null,
         receiptId: null,
+        gobernanza: govCheck,
       };
       const receipt = appendReceipt(state, {
         actor: 'Isabella AI (gemini-helium)',
         federation: 'F1',
         action: 'isabella:proponer',
         kind: 'isabella',
-        payloadSummary: `Propuesta en espera HITL: ${proposal.titulo}`,
+        payloadSummary: `Propuesta en espera HITL [${govCheck.tupleStatus} · Q:${govCheck.quarantineVerdict}]: ${proposal.titulo}`,
       });
       proposal.receiptId = receipt.id;
       state.propuestasIsabella.unshift(proposal);
@@ -797,10 +1035,30 @@ async function createApp() {
       return;
     }
 
+    if (decision === 'aprobada' && proposal.gobernanza?.tupleStatus === 'DENIED') {
+      res.status(403).json({
+        error: `Bloqueo fail-closed: la tupla ${proposal.gobernanza.tupleId} fue denegada por el compilador de políticas Dignity.`,
+      });
+      return;
+    }
+
     const now = new Date().toISOString();
     proposal.estadoHitl = decision;
     proposal.revisor = String(revisor).slice(0, 80);
     proposal.resueltaIso = now;
+
+    if (proposal.gobernanza?.tupleId && proposal.gobernanza.tupleStatus === 'PENDING_HUMAN') {
+      const gateRes = gov.resolveHumanGate(
+        proposal.gobernanza.tupleId,
+        decision === 'aprobada',
+        proposal.revisor,
+        'gobernanza',
+        `Resuelto desde cola HITL de Isabella (${proposal.id}).`
+      );
+      if (gateRes.ok && gateRes.tuple) {
+        proposal.gobernanza.tupleStatus = gateRes.tuple.status;
+      }
+    }
 
     if (decision === 'aprobada') {
       const receipt = appendReceipt(state, {
@@ -1171,8 +1429,16 @@ async function createApp() {
     }
     push('MD-X4', 'ok', `Contrato PERMIT · enrutado a ${isaOut.federacionObjetivo} con circuito cerrado.`, t0);
 
-    // 4. RDM-TOS Territorial Persistence
+    // 4. RDM-TOS Territorial Persistence + Governance/Quarantine verification
     t0 = Date.now();
+    const pipeGovCheck = evaluateIsabellaGovernance({
+      titulo: isaOut.titulo,
+      resumen: isaOut.resumen,
+      riesgo: isaOut.riesgo,
+      tipo: 'expediente',
+      federacion: isaOut.federacionObjetivo,
+      hasRawPii: false,
+    });
     const proposal: IsabellaProposal = {
       id: makeId('ISA'),
       creadoIso: new Date().toISOString(),
@@ -1191,6 +1457,7 @@ async function createApp() {
       resueltaIso: null,
       expedienteGeneradoId: null,
       receiptId: routeResult.receipt?.id ?? null,
+      gobernanza: pipeGovCheck,
     };
     state.propuestasIsabella.unshift(proposal);
 
@@ -1823,15 +2090,47 @@ async function createApp() {
       creatorDid: String(b.creatorDid || 'did:tamv:rdm-nodo-cero'),
       note: String(b.note || ''),
     });
+    const msrOut = desarrollo.recordFairSplitMsr({
+      fairSplitId: out.entry.id,
+      projectTitle: out.entry.projectTitle,
+      creatorDid: out.entry.creatorDid,
+      totalMxn: out.entry.totalMxn,
+      creatorAmountMxn: out.entry.creatorAmountMxn,
+      infraAmountMxn: out.entry.infraAmountMxn,
+      creatorPct: out.entry.creatorPct,
+      infraPct: out.entry.infraPct,
+    });
+    if (msrOut.ok && msrOut.entry) {
+      gov.linkFairSplitMsr(out.entry.id, msrOut.entry.entryId, msrOut.entry.reference);
+      out.entry.msrEntryId = msrOut.entry.entryId;
+      out.entry.msrReference = msrOut.entry.reference;
+    }
+    evidence.recordDecisionTrace({
+      proposer: 'operador',
+      authorizer: 'hypercore-gov',
+      executor: 'msr-ledger',
+      intent: `FairSplit ${out.entry.creatorPct}/${out.entry.infraPct}: ${out.entry.projectTitle}`,
+      reasoningSummary: `Asiento balanceado MXN $${out.entry.totalMxn.toLocaleString('es-MX')} (${out.entry.creatorAmountMxn} creador / ${out.entry.infraAmountMxn} infraestructura)${msrOut.entry ? ` · ${msrOut.entry.entryId}` : ''}.`,
+      action: 'gov:fairsplit_recorded',
+      outcome: 'RECORDED',
+      sourceTextForByteDigest: `${out.entry.id}|${out.entry.projectTitle}|${out.entry.totalMxn}|${out.entry.creatorDid}`,
+      referenceId: msrOut.entry?.entryId ?? out.entry.id,
+    });
     appendReceipt(state, {
       actor: out.entry.creatorDid,
       federation: 'F5',
       action: 'gov:fairsplit_recorded',
       kind: 'economia',
-      payloadSummary: `FairSplit ${out.entry.creatorPct}/${out.entry.infraPct} · $${out.entry.totalMxn.toLocaleString('es-MX')} MXN · ${out.entry.projectTitle}`,
+      payloadSummary: `FairSplit ${out.entry.creatorPct}/${out.entry.infraPct} · $${out.entry.totalMxn.toLocaleString('es-MX')} MXN · ${out.entry.projectTitle}${msrOut.entry ? ` · MSR ${msrOut.entry.entryId}` : ''}`,
     });
     persist();
-    res.status(201).json({ ...out, gov: gov.getSnapshot(), state: buildPublicState() });
+    res.status(201).json({
+      ...out,
+      msrEntry: msrOut.entry ?? null,
+      hub: desarrollo.getSnapshot(),
+      gov: gov.getSnapshot(),
+      state: buildPublicState(),
+    });
   });
 
   app.post('/api/gov/v1/release/sign', (_req, res) => {
@@ -1869,6 +2168,735 @@ async function createApp() {
         error: err instanceof Error ? err.message : 'No se pudo consultar la red pública en vivo.',
       });
     }
+  });
+
+  // ---- Desarrollo TAMV Online Network Unified Bridge (/api/desarrollo/v1/*) ----
+  app.get('/api/desarrollo/v1/state', (_req, res) => {
+    res.json(desarrollo.getSnapshot());
+  });
+
+  app.post('/api/desarrollo/v1/claims', (req, res) => {
+    const out = desarrollo.addClaim(req.body ?? {});
+    if (!out.ok || !out.entry) {
+      res.status(400).json(out);
+      return;
+    }
+    appendReceipt(state, {
+      actor: out.entry.owner || 'claim-ledger',
+      federation: 'F2',
+      action: 'desarrollo:claim_recorded',
+      kind: 'gobernanza',
+      payloadSummary: `${out.entry.claimId} (${out.entry.status}) · sha256=${out.entry.integritySha256.slice(0, 12)}…`,
+    });
+    persist();
+    res.status(201).json({ ...out, hub: desarrollo.getSnapshot(), state: buildPublicState() });
+  });
+
+  app.post('/api/desarrollo/v1/pat/verify', (_req, res) => {
+    const result = desarrollo.verifyPatVectors();
+    appendReceipt(state, {
+      actor: 'PAT Linear Algebra Verifier',
+      federation: 'F4',
+      action: result.allPassed ? 'desarrollo:pat_verified_pass' : 'desarrollo:pat_verified_fail',
+      kind: 'gobernanza',
+      payloadSummary: `PAT vectors ${result.version}: ridge=${result.ridge.maxAbsError}, procrustes=${result.procrustes.orthogonalityErrorFrob}, retrieval=${result.retrieval.orderMatch}`,
+    });
+    persist();
+    res.json({ result, state: buildPublicState() });
+  });
+
+  app.post('/api/desarrollo/v1/quarantine/evaluate', (req, res) => {
+    const result = desarrollo.evaluateQuarantine(req.body ?? {});
+    appendReceipt(state, {
+      actor: result.author || 'desconocido',
+      federation: 'F1',
+      action: `desarrollo:quarantine:${result.verdict.toLowerCase()}`,
+      kind: 'gobernanza',
+      payloadSummary: `Quarantine ${result.verdict} sobre ${result.filePath || 'archivo'} (${result.matchedPatterns.length} patrones).`,
+    });
+    persist();
+    res.json({ result, state: buildPublicState() });
+  });
+
+  app.post('/api/desarrollo/v1/msr', (req, res) => {
+    const out = desarrollo.recordMsrEntry(req.body ?? {});
+    if (!out.ok || !out.entry) {
+      res.status(400).json(out);
+      return;
+    }
+    appendReceipt(state, {
+      actor: 'TAMV MSR 0.3.0',
+      federation: 'F5',
+      action: 'desarrollo:msr_fiat_balanced',
+      kind: 'economia',
+      payloadSummary: `${out.entry.entryId} · ${out.entry.currency} ${out.entry.totalDebit.toLocaleString('es-MX')} (partida doble fiat, sin cripto)`,
+    });
+    persist();
+    res.status(201).json({ ...out, hub: desarrollo.getSnapshot(), state: buildPublicState() });
+  });
+
+  // ---- Byte-Level AI, AIREP/Tracekit, AIBoM & Academic Evidence (/api/evidence/v1/*) ----
+  app.get('/api/evidence/v1/state', (_req, res) => {
+    res.json(evidence.getSnapshot());
+  });
+
+  app.post('/api/evidence/v1/byte-analyze', (req, res) => {
+    const { text = '', entropyThresholdBits, maxPatchBytes, windowBytes } = req.body ?? {};
+    if (typeof text !== 'string' || text.length > 20000) {
+      res.status(400).json({ error: 'El texto debe ser una cadena de máximo 20,000 caracteres.' });
+      return;
+    }
+    const analysis = analyzeBytePatching(text, {
+      entropyThresholdBits: entropyThresholdBits !== undefined ? Number(entropyThresholdBits) : undefined,
+      maxPatchBytes: maxPatchBytes !== undefined ? Number(maxPatchBytes) : undefined,
+      windowBytes: windowBytes !== undefined ? Number(windowBytes) : undefined,
+    });
+    res.json({ analysis });
+  });
+
+  app.post('/api/evidence/v1/airep/record', (req, res) => {
+    const b = req.body ?? {};
+    const intent = String(b.intent ?? '').trim();
+    if (intent.length < 4) {
+      res.status(400).json({ error: 'Describe la intención con al menos 4 caracteres.' });
+      return;
+    }
+    const reasoningSummary = String(
+      b.reasoningSummary ?? 'Evaluación manual registrada en el plano de auditoría AIREP/Tracekit.'
+    ).trim();
+    const action = String(b.action ?? 'audit:manual_check').trim();
+    const proposer = b.proposer === 'isabella-model' || b.proposer === 'sistema-local' ? b.proposer : 'operador';
+    const authorizer = b.authorizer === 'quarantine-gate' || b.authorizer === 'bookpi-kernel' ? b.authorizer : 'hypercore-gov';
+    const executor = b.executor === 'haal-toip' || b.executor === 'msr-ledger' || b.executor === 'hitl-queue' ? b.executor : 'ninguno';
+    const allowedOutcomes = new Set(['ALLOWED', 'PENDING_HUMAN', 'DENIED', 'QUARANTINE', 'REVIEW_REQUIRED', 'RECORDED']);
+    const outcome = allowedOutcomes.has(b.outcome) ? b.outcome : 'RECORDED';
+
+    const entry = evidence.recordDecisionTrace({
+      proposer,
+      authorizer,
+      executor,
+      intent,
+      reasoningSummary,
+      action,
+      outcome,
+      sourceTextForByteDigest: `${intent}\n${reasoningSummary}`,
+      tupleId: b.tupleId ? String(b.tupleId) : null,
+      quarantineVerdict: b.quarantineVerdict ? String(b.quarantineVerdict) : null,
+      referenceId: b.referenceId ? String(b.referenceId) : null,
+    });
+    appendReceipt(state, {
+      actor: 'AIREP/Tracekit',
+      federation: 'F6',
+      action: 'evidence:airep_recorded',
+      kind: 'gobernanza',
+      payloadSummary: `${entry.traceId} · ${entry.outcome} · byteSHA:${entry.bytePatchDigest.slice(0, 10)}`,
+    });
+    persist();
+    res.status(201).json({ entry, evidence: evidence.getSnapshot(), state: buildPublicState() });
+  });
+
+  app.get('/api/evidence/v1/airep/verify', (_req, res) => {
+    res.json(evidence.verifyAirepChain());
+  });
+
+  app.get('/api/evidence/v1/aibom', (_req, res) => {
+    const manifest = evidence.generateAibom();
+    const stamp = new Date().toISOString().slice(0, 10);
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="tamv-aibom-${stamp}.json"`);
+    res.send(JSON.stringify(manifest, null, 2));
+  });
+
+  app.post('/api/evidence/v1/aibom/pin', (_req, res) => {
+    const manifest = evidence.pinBaselineAibom();
+    appendReceipt(state, {
+      actor: 'TAMV AIBoM',
+      federation: 'F6',
+      action: 'evidence:aibom_pinned',
+      kind: 'gobernanza',
+      payloadSummary: `Línea base AIBoM fijada (${manifest.files.filter((f) => f.exists).length} archivos) · SHA:${manifest.manifestSha256.slice(0, 12)}`,
+    });
+    persist();
+    res.json({ manifest, evidence: evidence.getSnapshot(), state: buildPublicState() });
+  });
+
+  // ---- TOIP-RPR 0.4 + PNSAO Origin Integrity (/api/toip/v1/*) ----
+  app.get('/api/toip/v1/state', (_req, res) => {
+    res.json({
+      ...toip.getSnapshot(),
+      chainIntegrity: toip.getChainIntegrity(),
+    });
+  });
+
+  app.post('/api/toip/v1/register', (req, res) => {
+    const b = req.body ?? {};
+    const out = toip.registerDocument({
+      title: String(b.title ?? ''),
+      content: String(b.content ?? ''),
+      issuer: String(b.issuer ?? 'tamv:operador-local'),
+      classification: b.classification === 'DERIVED' ? 'DERIVED' : 'PRIMARY',
+      parents: Array.isArray(b.parents) ? b.parents.map(String) : undefined,
+      mimeType: b.mimeType ? String(b.mimeType) : undefined,
+      metadata: b.metadata && typeof b.metadata === 'object' ? b.metadata : {},
+      humanApproved: Boolean(b.humanApproved),
+      contested: Boolean(b.contested),
+    });
+    if (!out.ok || !out.record) {
+      res.status(400).json(out);
+      return;
+    }
+    appendReceipt(state, {
+      actor: out.record.issuer,
+      federation: 'F6',
+      action: 'toip:document_registered',
+      kind: 'gobernanza',
+      payloadSummary: `${out.record.recordId} (${out.record.classification}) · SHA256:${out.record.sha256.slice(0, 12)} · Ed25519`,
+    });
+    evidence.recordDecisionTrace({
+      proposer: 'operador',
+      authorizer: 'bookpi-kernel',
+      executor: 'haal-toip',
+      intent: `Registro TOIP-0.4 ${out.record.classification}: ${out.record.title}`,
+      reasoningSummary: `PNSAO aplicado. Padres declarados: ${out.record.parents.length}. Firma Ed25519 local.`,
+      action: 'toip:register',
+      outcome: 'RECORDED',
+      sourceTextForByteDigest: out.record.contentNormalized,
+      referenceId: out.record.recordId,
+    });
+    persist();
+    res.status(201).json({
+      ...out,
+      toip: { ...toip.getSnapshot(), chainIntegrity: toip.getChainIntegrity() },
+      state: buildPublicState(),
+    });
+  });
+
+  app.post('/api/toip/v1/verify', (req, res) => {
+    const { recordId, content } = req.body ?? {};
+    const verification = toip.verifyDocument(String(recordId ?? ''), String(content ?? ''));
+    res.json({ verification });
+  });
+
+  app.get('/api/toip/v1/merkle-proof/:id', (req, res) => {
+    const proof = toip.getMerkleProof(req.params.id);
+    if (!proof) {
+      res.status(404).json({ error: 'Registro TOIP no encontrado.' });
+      return;
+    }
+    res.json({ proof });
+  });
+
+  app.post('/api/toip/v1/diff', (req, res) => {
+    const { parentId, childId } = req.body ?? {};
+    const out = toip.compareProvenance(String(parentId ?? ''), String(childId ?? ''));
+    if (!out.ok) {
+      res.status(400).json(out);
+      return;
+    }
+    res.json(out);
+  });
+
+  app.post('/api/toip/v1/watermark/embed', (req, res) => {
+    const { recordId, text } = req.body ?? {};
+    const out = toip.embedWatermarkMarker(String(recordId ?? ''), String(text ?? ''));
+    if (!out.ok) {
+      res.status(400).json(out);
+      return;
+    }
+    res.json(out);
+  });
+
+  app.post('/api/toip/v1/watermark/detect', (req, res) => {
+    const { text } = req.body ?? {};
+    res.json({ detection: toip.detectWatermarkMarker(String(text ?? '')) });
+  });
+
+  app.post('/api/toip/v1/rpr/register', (req, res) => {
+    const b = req.body ?? {};
+    const out = toip.registerRpr({
+      sourceAsset: b.sourceAsset,
+      session: b.session,
+      transformation: b.transformation,
+      claims: b.claims,
+    });
+    if (!out.ok || !out.receipt) {
+      res.status(400).json(out);
+      return;
+    }
+    appendReceipt(state, {
+      actor: out.receipt.session?.researcher || 'TOIP-RPR',
+      federation: 'F6',
+      action: 'toip:rpr_registered',
+      kind: 'gobernanza',
+      payloadSummary: `${out.receipt.rprId} · ${out.receipt.claims.length} claims · sha256=${out.receipt.receiptSha256.slice(0, 12)}`,
+    });
+    persist();
+    res.status(201).json({
+      ...out,
+      toip: { ...toip.getSnapshot(), chainIntegrity: toip.getChainIntegrity() },
+      state: buildPublicState(),
+    });
+  });
+
+  // ---- Isabella Foundational Ω Sovereign Orchestrator (/api/omega/v1/*) ----
+  app.get('/api/omega/v1/state', (_req, res) => {
+    res.json(omega.getDiagnostics());
+  });
+
+  app.post('/api/omega/v1/generate', async (req, res) => {
+    const b = req.body ?? {};
+    const prompt = String(b.prompt ?? '').trim();
+    if (!prompt) {
+      res.status(400).json({ error: 'El prompt no puede estar vacío.' });
+      return;
+    }
+    try {
+      const response = await omega.generate({
+        prompt,
+        tenantId: b.tenantId ? String(b.tenantId) : undefined,
+        sessionId: b.sessionId ? String(b.sessionId) : undefined,
+        policyVersion: b.policyVersion ? String(b.policyVersion) : undefined,
+        allowExternal: b.allowExternal === true,
+        retrievedDocs: Array.isArray(b.retrievedDocs) ? b.retrievedDocs.map(String) : undefined,
+        history: Array.isArray(b.history) ? b.history : undefined,
+      });
+      evidence.recordDecisionTrace({
+        proposer: 'isabella-model',
+        authorizer: response.isExternalProvider ? 'hypercore-gov' : 'bookpi-kernel',
+        executor: 'ninguno',
+        intent: `Isabella Ω (${response.sourceAdapterId})`,
+        reasoningSummary: `${response.attempts.map((a) => `${a.adapterId}:${a.outcome}`).join(' → ')} · fallback=${response.isFallback} · cached=${response.cached}`,
+        action: 'omega:generate',
+        outcome: response.isFallback ? 'RECORDED' : 'ALLOWED',
+        sourceTextForByteDigest: prompt,
+        referenceId: response.requestId,
+      });
+      res.json({ response, diagnostics: omega.getDiagnostics() });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'OMEGA_ERROR';
+      res.status(503).json({ error: msg, diagnostics: omega.getDiagnostics() });
+    }
+  });
+
+  // ---- TAMV OBS CORE Ω 2.0 & Genesis v4 (/api/obs/v1/*) ----
+  app.get('/api/obs/v1/state', (_req, res) => {
+    res.json(observability.getSnapshot());
+  });
+
+  app.post('/api/obs/v1/ingest', (req, res) => {
+    const b = req.body ?? {};
+    if (!b.service || !b.operation) {
+      res.status(400).json({ error: 'Se requieren los campos service y operation.' });
+      return;
+    }
+    const event = observability.ingestEvent({
+      federation: b.federation ? String(b.federation) : 'F6',
+      service: String(b.service),
+      operation: String(b.operation),
+      method: b.method ? String(b.method) : undefined,
+      statusCode: b.statusCode !== undefined ? Number(b.statusCode) : undefined,
+      latencyMs: Number(b.latencyMs ?? 0),
+      severity: b.severity,
+      payload: b.payload && typeof b.payload === 'object' ? b.payload : {},
+      governance: b.governance,
+    });
+    res.status(201).json({ event, obs: observability.getSnapshot() });
+  });
+
+  app.post('/api/obs/v1/verify', (req, res) => {
+    const { event } = req.body ?? {};
+    if (!event || !event.integrity) {
+      res.status(400).json({ error: 'Evento OBS inválido para verificación.' });
+      return;
+    }
+    res.json(observability.verifyObsEvent(event));
+  });
+
+  app.post('/api/obs/v1/prune', (req, res) => {
+    const maxAgeMinutes = Number(req.body?.maxAgeMinutes ?? 60);
+    const result = observability.pruneOlderThan(Math.max(0, maxAgeMinutes) * 60_000);
+    res.json({ result, obs: observability.getSnapshot() });
+  });
+
+  app.post('/api/obs/v1/genesis/conflicts', (req, res) => {
+    const agents = Array.isArray(req.body?.agents) ? (req.body.agents as GenesisAgentEntry[]) : [];
+    const report = detectGenesisPolicyConflicts(agents);
+    res.json({ report });
+  });
+
+  app.get('/api/obs/v1/export/artifact', (req, res) => {
+    const allowed: Record<string, string> = {
+      'docker-compose.yml': 'tamv-obs-core/docker-compose.yml',
+      'otel-collector.yaml': 'tamv-obs-core/config/otel-collector.yaml',
+      'alertmanager.yaml': 'tamv-obs-core/config/alertmanager.yaml',
+      'tamv-obs-schema.json': 'tamv-obs-core/contracts/tamv-obs-schema.json',
+      'tamv-sre-slos.yaml': 'tamv-obs-core/contracts/tamv-sre-slos.yaml',
+      'tamv-obs.ts': 'tamv-obs-core/sdk/ts/tamv-obs.ts',
+      'tamv_obs.py': 'tamv-obs-core/sdk/python/tamv_obs.py',
+      'agents.yaml': 'genesis/registry/agents.yaml',
+      'crown-policy.yaml': 'genesis/policies/crown-policy.yaml',
+    };
+    const key = String(req.query.file ?? '');
+    const rel = allowed[key];
+    if (!rel) {
+      res.status(404).json({ error: 'Artefacto no permitido o inexistente.' });
+      return;
+    }
+    const full = path.resolve(process.cwd(), rel);
+    if (!fs.existsSync(full)) {
+      res.status(404).json({ error: 'Archivo no encontrado en disco.' });
+      return;
+    }
+    res.setHeader('Content-Disposition', `attachment; filename="${key}"`);
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.send(fs.readFileSync(full, 'utf8'));
+  });
+
+  // ---- OsoPanda1 Consolidated Core (/api/osopanda/v1/*) ----
+  const applyOsoSafeHeaders = (res: express.Response) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  };
+
+  app.get('/api/osopanda/v1/state', (_req, res) => {
+    applyOsoSafeHeaders(res);
+    res.json(osopanda.getSnapshot());
+  });
+
+  app.post('/api/osopanda/v1/epistemic/evaluate', (req, res) => {
+    applyOsoSafeHeaders(res);
+    const clientIp = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || 'local').split(',')[0];
+    const rl = osopanda.checkRateLimit(`epistemic:${clientIp}`, { maxRequests: 30, windowMs: 60_000 });
+    if (!rl.allowed) {
+      res.status(429).json({ error: 'Límite de solicitudes excedido. Intenta en unos segundos.' });
+      return;
+    }
+    const body = req.body ?? {};
+    const title = sanitizeString(body.title, 140);
+    if (!title) {
+      res.status(400).json({ error: 'Indica el título de la obra o módulo a evaluar.' });
+      return;
+    }
+    const profile = osopanda.evaluateEpistemic({
+      title,
+      domain: typeof body.domain === 'string' ? body.domain : 'technology',
+      dimensions: body.dimensions && typeof body.dimensions === 'object' ? body.dimensions : {},
+      methodology: typeof body.methodology === 'string' ? body.methodology : '',
+      tags: Array.isArray(body.tags) ? body.tags : [],
+      aiAssisted: Boolean(body.aiAssisted),
+      hasEvidenceChain: Boolean(body.hasEvidenceChain),
+      hasCryptoSignature: Boolean(body.hasCryptoSignature),
+    });
+    appendReceipt(state, {
+      actor: 'LITLE Epistemic Filter',
+      federation: 'F6',
+      action: 'osopanda:epistemic_eval',
+      kind: 'gobernanza',
+      payloadSummary: `${profile.litleId} · ${profile.title} · Score=${profile.compositeScore}/5 (${profile.tier})`,
+    });
+    persist();
+    res.status(201).json({ profile, state: osopanda.getSnapshot() });
+  });
+
+  app.post('/api/osopanda/v1/claims/evaluate', (req, res) => {
+    applyOsoSafeHeaders(res);
+    const clientIp = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || 'local').split(',')[0];
+    const rl = osopanda.checkRateLimit(`claim:${clientIp}`, { maxRequests: 30, windowMs: 60_000 });
+    if (!rl.allowed) {
+      res.status(429).json({ error: 'Límite de solicitudes excedido. Intenta en unos segundos.' });
+      return;
+    }
+    const body = req.body ?? {};
+    const assertion = sanitizeString(body.assertion, 600);
+    if (assertion.length < 8) {
+      res.status(400).json({ error: 'Describe la afirmación con al menos 8 caracteres.' });
+      return;
+    }
+    const claim = osopanda.evaluateClaim({
+      assertion,
+      domain: typeof body.domain === 'string' ? body.domain : 'technical',
+      source: typeof body.source === 'string' ? body.source : '',
+      sourceDoi: typeof body.sourceDoi === 'string' ? body.sourceDoi : undefined,
+      sourceOrcid: typeof body.sourceOrcid === 'string' ? body.sourceOrcid : undefined,
+      hasLocalEvidenceHash: Boolean(body.hasLocalEvidenceHash),
+      contradictingEvidenceFound: Boolean(body.contradictingEvidenceFound),
+    });
+    appendReceipt(state, {
+      actor: 'Isabella Claim Radar',
+      federation: 'F4',
+      action: 'osopanda:claim_eval',
+      kind: 'isabella',
+      payloadSummary: `${claim.claimId} [${claim.domain}${claim.isHighRisk ? '·ALTO RIESGO' : ''}] → ${claim.evidenceLevel} (${claim.reasonCode})`,
+    });
+    persist();
+    res.status(201).json({ claim, state: osopanda.getSnapshot() });
+  });
+
+  app.post('/api/osopanda/v1/kill-switch/trigger', (req, res) => {
+    applyOsoSafeHeaders(res);
+    const body = req.body ?? {};
+    const trigger = sanitizeString(body.trigger, 180) || 'Disrupción controlada Nodo Cero';
+    const sev = body.severity === 'SEV-1' || body.severity === 'SEV-3' ? body.severity : 'SEV-2';
+    const event = osopanda.triggerKillSwitch(trigger, sev);
+    appendReceipt(state, {
+      actor: 'Kill-Switch Nodo Cero',
+      federation: 'F2',
+      action: 'osopanda:killswitch_trigger',
+      kind: 'federacion',
+      payloadSummary: `${event.eventId} [${sev}] activado: ${event.trigger}`,
+    });
+    persist();
+    res.status(201).json({ event, state: osopanda.getSnapshot() });
+  });
+
+  app.post('/api/osopanda/v1/kill-switch/advance', (req, res) => {
+    applyOsoSafeHeaders(res);
+    const body = req.body ?? {};
+    const eventId = sanitizeString(body.eventId, 40);
+    if (!eventId) {
+      res.status(400).json({ error: 'Se requiere eventId.' });
+      return;
+    }
+    const result = osopanda.advanceKillSwitch(eventId, {
+      approvedBy: typeof body.approvedBy === 'string' ? body.approvedBy : undefined,
+      note: typeof body.note === 'string' ? body.note : undefined,
+    });
+    if (!result.ok) {
+      res.status(result.requiresHuman ? 409 : 400).json(result);
+      return;
+    }
+    appendReceipt(state, {
+      actor: result.completedStep.approvedBy || 'Nodo Cero',
+      federation: 'F2',
+      action: `osopanda:ks_step_${result.completedStep.step}`,
+      kind: 'federacion',
+      payloadSummary: `${eventId} paso ${result.completedStep.step} (${result.completedStep.code}) completado · estado=${result.state}`,
+    });
+    persist();
+    res.json({ ...result, state: osopanda.getSnapshot() });
+  });
+
+  app.post('/api/osopanda/v1/kill-switch/reset', (_req, res) => {
+    applyOsoSafeHeaders(res);
+    osopanda.resetKillSwitch();
+    appendReceipt(state, {
+      actor: 'Operador Nodo Cero',
+      federation: 'F2',
+      action: 'osopanda:killswitch_reset',
+      kind: 'federacion',
+      payloadSummary: 'Kill-Switch Nodo Cero reiniciado a estado normal.',
+    });
+    persist();
+    res.json({ ok: true, state: osopanda.getSnapshot() });
+  });
+
+  app.get('/api/osopanda/v1/repo-tree/:repo', async (req, res) => {
+    applyOsoSafeHeaders(res);
+    const repo = String(req.params.repo || '').trim();
+    if (!isValidRepoName(repo)) {
+      res.status(400).json({ error: 'Nombre de repositorio inválido.' });
+      return;
+    }
+    const clientIp = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || 'local').split(',')[0];
+    const rl = osopanda.checkRateLimit(`repo-tree:${clientIp}`, { maxRequests: 20, windowMs: 60_000 });
+    if (!rl.allowed) {
+      res.status(429).json({ error: 'Límite de inspecciones excedido. Espera un momento.' });
+      return;
+    }
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 6000);
+    try {
+      const url = `https://api.github.com/repos/OsoPanda1/${encodeURIComponent(repo)}/contents`;
+      const ghRes = await fetch(url, {
+        headers: {
+          Accept: 'application/vnd.github+json',
+          'X-GitHub-Api-Version': '2022-11-28',
+          'User-Agent': 'tamv-atlas-soberano',
+        },
+        signal: controller.signal,
+      });
+      if (ghRes.status === 404) {
+        res.status(404).json({ error: 'Repositorio no accesible o vacío en GitHub.' });
+        return;
+      }
+      if (ghRes.status === 403 || ghRes.status === 429) {
+        res.status(429).json({ error: 'GitHub limitó temporalmente la cuota pública.' });
+        return;
+      }
+      if (!ghRes.ok) {
+        res.status(502).json({ error: `GitHub respondió HTTP ${ghRes.status}.` });
+        return;
+      }
+      const data = await ghRes.json();
+      const items = Array.isArray(data)
+        ? data.slice(0, 60).map((entry: Record<string, unknown>) => ({
+            name: String(entry.name || ''),
+            path: String(entry.path || ''),
+            type:
+              entry.type === 'dir' || entry.type === 'symlink' || entry.type === 'submodule'
+                ? entry.type
+                : 'file',
+            size: Number(entry.size || 0),
+            htmlUrl:
+              typeof entry.html_url === 'string' && entry.html_url.startsWith('https://github.com/')
+                ? entry.html_url
+                : `https://github.com/OsoPanda1/${encodeURIComponent(repo)}`,
+          }))
+        : [];
+      res.json({ repo, items, rateLimitRemaining: rl.remaining });
+    } catch (err) {
+      res.status(502).json({
+        error:
+          err instanceof Error && err.name === 'AbortError'
+            ? 'Tiempo de espera agotado al consultar GitHub.'
+            : 'No se pudo inspeccionar el árbol de archivos.',
+      });
+    } finally {
+      clearTimeout(timeout);
+    }
+  });
+
+  // ---- Unified Local JSON Backup & Restore (/api/system/*) ----
+  app.get('/api/system/backup', (_req, res) => {
+    const govRaw = gov.exportRawState();
+    const desarrolloRaw = desarrollo.exportRawState();
+    const evidenceRaw = evidence.exportRawState();
+    const toipRaw = toip.exportRawState();
+    const obsRaw = observability.exportRawState();
+    const payload = {
+      schema: 'tamv.unified-backup.v1' as const,
+      exportedAt: new Date().toISOString(),
+      note: 'Respaldo integral local (sin llaves privadas Ed25519). Incluye BookPI, Gobernanza, Hub TAMV, Evidencia (AIREP/AIBoM), TOIP-RPR 0.4 y Observabilidad OBS v2.',
+      kernel: state,
+      governance: govRaw,
+      desarrollo: desarrolloRaw,
+      evidence: evidenceRaw,
+      toip: toipRaw,
+      observability: obsRaw,
+    };
+    const snapshotSha256 = sha256(canonicalizeJson(payload));
+    const bundle = {
+      ...payload,
+      integrity: {
+        snapshotSha256,
+        bookPiValid: verifyLedger(state.ledger).valid,
+        vaultValid: gov.verifyVaultChain().valid,
+        msrValid: desarrollo.verifyMsrChain().valid,
+        airepValid: evidence.verifyAirepChain().valid,
+        toipValid: toip.getChainIntegrity().valid,
+        counts: {
+          recibosBookPi: state.ledger.length,
+          expedientes: state.expedientes.length,
+          alertas: state.alertas.length,
+          propuestasIsabella: state.propuestasIsabella.length,
+          tuplasGobernanza: govRaw.tuples.length,
+          eventosEoct: govRaw.eoct.length,
+          pasaportesDid: govRaw.passports.length,
+          fairsplit: govRaw.fairsplit.length,
+          claims: desarrolloRaw.claims.length,
+          asientosMsr: desarrolloRaw.msrEntries.length,
+          trazasAirep: evidenceRaw.airepTraces.length,
+          registrosToip: toipRaw.records.length,
+          recibosRpr: toipRaw.rprReceipts.length,
+          eventosObs: obsRaw.events.length,
+        },
+      },
+    };
+    const stamp = new Date().toISOString().slice(0, 10);
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="tamv-unified-backup-${stamp}.json"`);
+    res.send(JSON.stringify(bundle, null, 2));
+  });
+
+  app.post('/api/system/restore', (req, res) => {
+    const raw = req.body;
+    if (!raw || typeof raw !== 'object' || raw.schema !== 'tamv.unified-backup.v1') {
+      res.status(400).json({
+        error: 'Archivo de respaldo inválido: se requiere schema "tamv.unified-backup.v1".',
+      });
+      return;
+    }
+
+    const { integrity, ...payloadWithoutIntegrity } = raw as Record<string, any>;
+    if (integrity?.snapshotSha256 && typeof integrity.snapshotSha256 === 'string') {
+      const recomputed = sha256(canonicalizeJson(payloadWithoutIntegrity));
+      if (recomputed !== integrity.snapshotSha256) {
+        res.status(400).json({
+          error: 'Verificación SHA-256 fallida: el archivo de respaldo fue modificado o está corrupto.',
+        });
+        return;
+      }
+    }
+
+    const k = raw.kernel as TamvRuntimeState | undefined;
+    if (!k || !Array.isArray(k.ledger) || !Array.isArray(k.nodos) || !Array.isArray(k.expedientes)) {
+      res.status(400).json({ error: 'Sección "kernel" incompleta o inválida en el respaldo.' });
+      return;
+    }
+
+    const govRestore = gov.restoreRawState(raw.governance);
+    if (!govRestore.ok) {
+      res.status(400).json({ error: govRestore.error });
+      return;
+    }
+
+    const desRestore = desarrollo.restoreRawState(raw.desarrollo);
+    if (!desRestore.ok) {
+      res.status(400).json({ error: desRestore.error });
+      return;
+    }
+
+    if (raw.evidence) {
+      const evRestore = evidence.restoreRawState(raw.evidence);
+      if (!evRestore.ok) {
+        res.status(400).json({ error: evRestore.error });
+        return;
+      }
+    }
+
+    if (raw.toip) {
+      const toipRestore = toip.restoreRawState(raw.toip);
+      if (!toipRestore.ok) {
+        res.status(400).json({ error: toipRestore.error });
+        return;
+      }
+    }
+
+    if (raw.observability) {
+      const obsRestore = observability.restoreRawState(raw.observability);
+      if (!obsRestore.ok) {
+        res.status(400).json({ error: obsRestore.error });
+        return;
+      }
+    }
+
+    state = {
+      ...k,
+      chatIsabella: Array.isArray(k.chatIsabella) ? k.chatIsabella : [],
+      ejecuciones: Array.isArray(k.ejecuciones) ? k.ejecuciones : [],
+      propuestasIsabella: Array.isArray(k.propuestasIsabella) ? k.propuestasIsabella : [],
+      alertas: Array.isArray(k.alertas) ? k.alertas : [],
+      economia: Array.isArray(k.economia) ? k.economia : [],
+    };
+    appendReceipt(state, {
+      actor: 'Operador TAMV',
+      federation: 'F6',
+      action: 'sistema:respaldo_restaurado',
+      kind: 'gobernanza',
+      payloadSummary: `Respaldo unificado restaurado (BookPI=${state.ledger.length}, tuplas=${gov.getSnapshot().totalTuples}, claims=${desarrollo.getSnapshot().claims.length}, MSR=${desarrollo.getSnapshot().msrEntries.length}, AIREP=${evidence.getSnapshot().airepIntegrity.checked}, TOIP=${toip.getSnapshot().totalRecords}).`,
+    });
+    persist();
+
+    res.json({
+      ok: true,
+      restoredAt: new Date().toISOString(),
+      state: buildPublicState(),
+      gov: gov.getSnapshot(),
+      hub: desarrollo.getSnapshot(),
+      evidence: evidence.getSnapshot(),
+      toip: { ...toip.getSnapshot(), chainIntegrity: toip.getChainIntegrity() },
+      obs: observability.getSnapshot(),
+    });
   });
 
   // Mount Vite in dev or serve dist in prod

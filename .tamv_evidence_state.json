@@ -1,0 +1,249 @@
+{
+  "airepTraces": [
+    {
+      "index": 0,
+      "traceId": "AIREP-MY6QZPH6-1709",
+      "timestamp": "2026-12-28T03:59:02.586Z",
+      "proposer": "sistema-local",
+      "authorizer": "bookpi-kernel",
+      "executor": "ninguno",
+      "intent": "Inicialización de trazabilidad AIREP/Tracekit y separación de planos",
+      "reasoningSummary": "Se establece la regla arquitectónica: el modelo es un proponente no confiable; autorización y ejecución residen en HyperCore, Gobernanza L0-L5 y TOIP.",
+      "action": "evidence:genesis",
+      "outcome": "RECORDED",
+      "bytePatchDigest": "e059416a850dc2143498c98d50e015dc06d0e25d14af0912c4b43babc597e551",
+      "tupleId": null,
+      "quarantineVerdict": null,
+      "referenceId": null,
+      "prevHash": "0000000000000000000000000000000000000000000000000000000000000000",
+      "hash": "aeb44d0e77f89d92e261167edd1ec3257368545f24ab9a450515dad194c2c6ed"
+    }
+  ],
+  "baselineAibom": {
+    "schema": "tamv.aibom.v1",
+    "runtimeModelPolicy": {
+      "untrustedProposer": true,
+      "externalAuthorizationRequired": true,
+      "executionOutsideModel": true,
+      "localByteLevelPrecheck": true,
+      "notes": "Los hashes cubren el código fuente ejecutado localmente y dependencias declaradas; no cubren pesos remotos del proveedor LLM."
+    },
+    "files": [
+      {
+        "relativePath": "server.ts",
+        "role": "Servidor HTTP, rutas API y orquestación",
+        "sizeBytes": 88114,
+        "sha256": "9f99c486a2cac29374a61e248d393284b6dc1b26c0545d8a6ddb18bfc3608efa",
+        "exists": true
+      },
+      {
+        "relativePath": "server/kernel.ts",
+        "role": "Núcleo BookPI, redacción PII, MD-X4 y circuit breakers",
+        "sizeBytes": 25026,
+        "sha256": "a1d2f59c97604ce1bcb863fffcb9fa2365d5d82bc9131704d026eb0eece3b6c7",
+        "exists": true
+      },
+      {
+        "relativePath": "server/governanceEngine.ts",
+        "role": "Contratos L0-L5, Dignity Policy, DID y FairSplit",
+        "sizeBytes": 45605,
+        "sha256": "289b1fd3672847880d838f261a2f95fc7dccef143fbc851834113c59dbc3bb19",
+        "exists": true
+      },
+      {
+        "relativePath": "server/desarrolloBridge.ts",
+        "role": "Claim Ledger v1, PAT, Quarantine Gate y MSR 0.3.0",
+        "sizeBytes": 30018,
+        "sha256": "7e3edecd29a51be8c466398398f6f8daa477a6087f9ef29dd1788fa53c3efb55",
+        "exists": true
+      },
+      {
+        "relativePath": "server/evidenceEngine.ts",
+        "role": "Parches byte-level, AIREP/Tracekit y AIBoM",
+        "sizeBytes": 34220,
+        "sha256": "917e5f322ef057e5eebe3e309e5ed6bd9675af20cd6a7c4398ca51671685c7e3",
+        "exists": true
+      },
+      {
+        "relativePath": "server/haal.ts",
+        "role": "HAAL V3.2 (aislamiento y planes de emergencia)",
+        "sizeBytes": 50039,
+        "sha256": "5cb0dad61bd99be717a6af6eeaa944c49bdf218114668e7cd1ee0264681b654a",
+        "exists": true
+      },
+      {
+        "relativePath": "server/tslep.ts",
+        "role": "TSLEP/1 (envelopes latentes)",
+        "sizeBytes": 13820,
+        "sha256": "66038d7e6a506bad89ed3632e0f068fb6a7ae594eb1bd26a0d5f7c5dd207a145",
+        "exists": true
+      },
+      {
+        "relativePath": "server/trkiCrypto.ts",
+        "role": "TRKI/SSAC (criptografía de control)",
+        "sizeBytes": 24250,
+        "sha256": "b166f991d1bf7766555ff4bd29d827df4095217a23fa5a7703fc591fb55dcb26",
+        "exists": true
+      },
+      {
+        "relativePath": "package.json",
+        "role": "Manifiesto de dependencias y scripts",
+        "sizeBytes": 1162,
+        "sha256": "4d456bb0031a67e71b9b5f03c7c9d44dfa051e96a4c8b15e5d1886b6eefc6258",
+        "exists": true
+      }
+    ],
+    "dependencies": [
+      {
+        "name": "@google/genai",
+        "declaredVersion": "^2.4.0",
+        "category": "ai-provider",
+        "control": "proveedor-externo",
+        "exitOption": "Aislado en server.ts; sustituible por endpoint local compatible o SLM cuantizado."
+      },
+      {
+        "name": "@tailwindcss/vite",
+        "declaredVersion": "^4.3.3",
+        "category": "runtime",
+        "control": "open-source-local",
+        "exitOption": "Código abierto estándar ejecutable en Node.js local."
+      },
+      {
+        "name": "@types/three",
+        "declaredVersion": "^0.188.0",
+        "category": "runtime",
+        "control": "open-source-local",
+        "exitOption": "Código abierto estándar ejecutable en Node.js local."
+      },
+      {
+        "name": "@vitejs/plugin-react",
+        "declaredVersion": "^6.1.1",
+        "category": "dev-test",
+        "control": "open-source-local",
+        "exitOption": "Tooling estándar reemplazable (esbuild/node --test)."
+      },
+      {
+        "name": "dotenv",
+        "declaredVersion": "^17.2.3",
+        "category": "runtime",
+        "control": "open-source-local",
+        "exitOption": "Código abierto estándar ejecutable en Node.js local."
+      },
+      {
+        "name": "express",
+        "declaredVersion": "^4.21.2",
+        "category": "runtime",
+        "control": "open-source-local",
+        "exitOption": "Código abierto estándar ejecutable en Node.js local."
+      },
+      {
+        "name": "firebase",
+        "declaredVersion": "^13.5.1",
+        "category": "runtime",
+        "control": "open-source-local",
+        "exitOption": "Código abierto estándar ejecutable en Node.js local."
+      },
+      {
+        "name": "lucide-react",
+        "declaredVersion": "^0.546.0",
+        "category": "ui",
+        "control": "open-source-local",
+        "exitOption": "Bibliotecas MIT ejecutadas 100% en el navegador."
+      },
+      {
+        "name": "react",
+        "declaredVersion": "^19.0.1",
+        "category": "ui",
+        "control": "open-source-local",
+        "exitOption": "Bibliotecas MIT ejecutadas 100% en el navegador."
+      },
+      {
+        "name": "react-dom",
+        "declaredVersion": "^19.0.1",
+        "category": "ui",
+        "control": "open-source-local",
+        "exitOption": "Bibliotecas MIT ejecutadas 100% en el navegador."
+      },
+      {
+        "name": "three",
+        "declaredVersion": "^0.188.0",
+        "category": "ui",
+        "control": "open-source-local",
+        "exitOption": "Bibliotecas MIT ejecutadas 100% en el navegador."
+      },
+      {
+        "name": "vite",
+        "declaredVersion": "^8.3.0",
+        "category": "dev-test",
+        "control": "open-source-local",
+        "exitOption": "Tooling estándar reemplazable (esbuild/node --test)."
+      },
+      {
+        "name": "@types/node",
+        "declaredVersion": "^22.14.0",
+        "category": "dev-test",
+        "control": "open-source-local",
+        "exitOption": "Tooling estándar reemplazable (esbuild/node --test)."
+      },
+      {
+        "name": "@types/react",
+        "declaredVersion": "^19.3.0",
+        "category": "dev-test",
+        "control": "open-source-local",
+        "exitOption": "Tooling estándar reemplazable (esbuild/node --test)."
+      },
+      {
+        "name": "@types/react-dom",
+        "declaredVersion": "^19.3.0",
+        "category": "dev-test",
+        "control": "open-source-local",
+        "exitOption": "Tooling estándar reemplazable (esbuild/node --test)."
+      },
+      {
+        "name": "autoprefixer",
+        "declaredVersion": "^10.4.21",
+        "category": "dev-test",
+        "control": "open-source-local",
+        "exitOption": "Tooling estándar reemplazable (esbuild/node --test)."
+      },
+      {
+        "name": "esbuild",
+        "declaredVersion": "^0.25.0",
+        "category": "dev-test",
+        "control": "open-source-local",
+        "exitOption": "Tooling estándar reemplazable (esbuild/node --test)."
+      },
+      {
+        "name": "tailwindcss",
+        "declaredVersion": "^4.3.3",
+        "category": "dev-test",
+        "control": "open-source-local",
+        "exitOption": "Tooling estándar reemplazable (esbuild/node --test)."
+      },
+      {
+        "name": "tsx",
+        "declaredVersion": "^4.21.0",
+        "category": "dev-test",
+        "control": "open-source-local",
+        "exitOption": "Tooling estándar reemplazable (esbuild/node --test)."
+      },
+      {
+        "name": "typescript",
+        "declaredVersion": "^7.0.2",
+        "category": "dev-test",
+        "control": "open-source-local",
+        "exitOption": "Tooling estándar reemplazable (esbuild/node --test)."
+      },
+      {
+        "name": "@types/express",
+        "declaredVersion": "^4.17.21",
+        "category": "dev-test",
+        "control": "open-source-local",
+        "exitOption": "Tooling estándar reemplazable (esbuild/node --test)."
+      }
+    ],
+    "missingFiles": [],
+    "generatedAt": "2026-12-28T03:59:02.589Z",
+    "manifestSha256": "c0b257f6ddafcf03dc394479f4dfaf078e4dce721b19edc4192bfc02d4590842"
+  }
+}

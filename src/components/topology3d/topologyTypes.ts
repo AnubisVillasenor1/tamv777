@@ -4,14 +4,28 @@ import type { LiveNavSection } from '../TopBar';
 
 export type LayerFilter =
   | 'all'
+  | 'purpose'
   | 'causal'
   | 'federations'
   | 'runtimes'
   | 'subsystems'
+  | 'hcu'
   | 'external';
+
+export type HcuScenarioId = 'baseline' | 'conservative' | 'collaborative';
+
+export interface HcuAtomMeta {
+  domainId: string;
+  domainNameEs: string;
+  influenceX: number;
+  riskY: number;
+  evidenceZ: number;
+  status: string;
+}
 
 export type CameraPresetId =
   | 'orbital'
+  | 'purpose'
   | 'causal'
   | 'heptafederation'
   | 'subsystems'
@@ -59,7 +73,12 @@ export type TopologyNodeKind =
   | 'federation'
   | 'runtime'
   | 'subsystem'
-  | 'external';
+  | 'hcu'
+  | 'external'
+  | 'user'
+  | 'intake'
+  | 'openscience'
+  | 'outcome';
 
 export interface TopologyNodeSpec {
   id: string;
@@ -74,6 +93,8 @@ export interface TopologyNodeSpec {
   federationId?: 'F1' | 'F2' | 'F3' | 'F4' | 'F5' | 'F6' | 'F7';
   pole?: 'A' | 'B';
   stageKey?: string;
+  hcuMeta?: HcuAtomMeta;
+  maturity?: 'LOCAL_REAL' | 'CONTRACT_READY' | 'CONCEPTUAL';
   description: string;
 }
 
@@ -81,7 +102,20 @@ export interface TopologyEdgeSpec {
   id: string;
   from: string;
   to: string;
-  channel: 'causal' | 'feedback' | 'federation' | 'duality' | 'tslep' | 'subsystem' | 'external' | 'bookpi';
+  channel:
+    | 'causal'
+    | 'feedback'
+    | 'federation'
+    | 'duality'
+    | 'tslep'
+    | 'subsystem'
+    | 'hcu'
+    | 'external'
+    | 'bookpi'
+    | 'user'
+    | 'intake'
+    | 'openscience'
+    | 'outcome';
   colorHex: number;
   arcHeight: number;
   baseSpeed: number;
@@ -89,6 +123,7 @@ export interface TopologyEdgeSpec {
   thickness: number;
   federationId?: string;
   stagePair?: [string, string];
+  hcuSign?: 1 | -1;
 }
 
 export interface SelectedTopologyEntity {

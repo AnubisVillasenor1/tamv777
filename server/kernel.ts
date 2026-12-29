@@ -82,6 +82,18 @@ export interface LocalEconomyEntry {
   receiptId: string;
 }
 
+export interface IsabellaGovernanceCheck {
+  tupleId: string;
+  skillId: string;
+  autonomyLevel: 'L0' | 'L1' | 'L2' | 'L3' | 'L4' | 'L5';
+  tupleStatus: 'ALLOWED' | 'PENDING_HUMAN' | 'DENIED';
+  violations: string[];
+  quarantineVerdict: 'ALLOW' | 'REVIEW_REQUIRED' | 'QUARANTINE';
+  quarantineReasons: string[];
+  eoctId: string;
+  checkedAt: string;
+}
+
 export interface IsabellaProposal {
   id: string;
   creadoIso: string;
@@ -103,6 +115,7 @@ export interface IsabellaProposal {
   tipoAccion?: 'expediente' | 'alerta';
   nivelAlerta?: 'info' | 'atencion' | 'critica';
   receiptId: string | null;
+  gobernanza?: IsabellaGovernanceCheck;
 }
 
 export interface IsabellaToolTrace {
@@ -120,6 +133,7 @@ export interface IsabellaChatMessage {
   herramientasUsadas: IsabellaToolTrace[];
   propuestaGeneradaId: string | null;
   receiptId: string | null;
+  gobernanza?: IsabellaGovernanceCheck;
 }
 
 export interface PipelineTraceStep {

@@ -21,33 +21,33 @@ export function createFloorDeckTextures(): DeckTextures {
   const ctx = albedoCanvas.getContext('2d')!;
 
   const baseGrad = ctx.createRadialGradient(c, c, 24, c, c, c);
-  baseGrad.addColorStop(0, '#1e2b3e');
-  baseGrad.addColorStop(0.28, '#16202f');
-  baseGrad.addColorStop(0.58, '#101826');
-  baseGrad.addColorStop(0.86, '#0c121d');
-  baseGrad.addColorStop(1, '#080c14');
+  baseGrad.addColorStop(0, '#171d26');
+  baseGrad.addColorStop(0.32, '#131820');
+  baseGrad.addColorStop(0.66, '#0f131a');
+  baseGrad.addColorStop(0.9, '#0b0e14');
+  baseGrad.addColorStop(1, '#080a0f');
   ctx.fillStyle = baseGrad;
   ctx.fillRect(0, 0, size, size);
 
   // Subtle concentric machined lathe grooves
-  for (let r = 24; r < c; r += 5) {
+  for (let r = 24; r < c; r += 6) {
     ctx.beginPath();
     ctx.arc(c, c, r, 0, Math.PI * 2);
-    ctx.strokeStyle = r % 15 === 0 ? 'rgba(148, 178, 214, 0.08)' : 'rgba(255, 255, 255, 0.025)';
+    ctx.strokeStyle = r % 18 === 0 ? 'rgba(148, 163, 184, 0.05)' : 'rgba(255, 255, 255, 0.014)';
     ctx.lineWidth = 1;
     ctx.stroke();
   }
 
-  // Etched golden & teal architectural orbit rings
+  // Etched architectural brass & slate orbit rings (precision drafting dial)
   const ringSpecs: { ratio: number; color: string; width: number; dash?: number[] }[] = [
-    { ratio: 0.145, color: 'rgba(232, 190, 105, 0.55)', width: 2.2 },
-    { ratio: 0.22, color: 'rgba(45, 212, 191, 0.30)', width: 1.4, dash: [6, 8] },
-    { ratio: 0.42, color: 'rgba(232, 190, 105, 0.18)', width: 1.2 },
-    { ratio: 0.555, color: 'rgba(232, 190, 105, 0.65)', width: 2.6 },
-    { ratio: 0.585, color: 'rgba(45, 212, 191, 0.24)', width: 1.2, dash: [10, 6] },
-    { ratio: 0.775, color: 'rgba(56, 189, 248, 0.38)', width: 1.8 },
-    { ratio: 0.92, color: 'rgba(232, 190, 105, 0.52)', width: 2.4 },
-    { ratio: 0.955, color: 'rgba(148, 163, 184, 0.25)', width: 1.5 },
+    { ratio: 0.145, color: 'rgba(204, 166, 94, 0.34)', width: 1.8 },
+    { ratio: 0.22, color: 'rgba(100, 148, 152, 0.18)', width: 1.1, dash: [6, 10] },
+    { ratio: 0.42, color: 'rgba(148, 163, 184, 0.10)', width: 1.0 },
+    { ratio: 0.555, color: 'rgba(204, 166, 94, 0.38)', width: 2.0 },
+    { ratio: 0.585, color: 'rgba(100, 148, 152, 0.16)', width: 1.0, dash: [10, 8] },
+    { ratio: 0.775, color: 'rgba(116, 146, 178, 0.20)', width: 1.3 },
+    { ratio: 0.92, color: 'rgba(204, 166, 94, 0.30)', width: 1.8 },
+    { ratio: 0.955, color: 'rgba(148, 163, 184, 0.14)', width: 1.2 },
   ];
   for (const rs of ringSpecs) {
     ctx.beginPath();
@@ -65,8 +65,8 @@ export function createFloorDeckTextures(): DeckTextures {
     ctx.beginPath();
     ctx.moveTo(c + Math.cos(a) * c * 0.145, c + Math.sin(a) * c * 0.145);
     ctx.lineTo(c + Math.cos(a) * c * 0.92, c + Math.sin(a) * c * 0.92);
-    ctx.strokeStyle = 'rgba(232, 190, 105, 0.22)';
-    ctx.lineWidth = 1.6;
+    ctx.strokeStyle = 'rgba(204, 166, 94, 0.14)';
+    ctx.lineWidth = 1.2;
     ctx.stroke();
 
     // Subtle mid-sector hairline
@@ -75,7 +75,7 @@ export function createFloorDeckTextures(): DeckTextures {
     ctx.setLineDash([4, 10]);
     ctx.moveTo(c + Math.cos(ma) * c * 0.22, c + Math.sin(ma) * c * 0.22);
     ctx.lineTo(c + Math.cos(ma) * c * 0.92, c + Math.sin(ma) * c * 0.92);
-    ctx.strokeStyle = 'rgba(148, 178, 214, 0.10)';
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.06)';
     ctx.lineWidth = 1;
     ctx.stroke();
     ctx.setLineDash([]);
@@ -92,11 +92,11 @@ export function createFloorDeckTextures(): DeckTextures {
     ctx.moveTo(c + Math.cos(a) * r0, c + Math.sin(a) * r0);
     ctx.lineTo(c + Math.cos(a) * r1, c + Math.sin(a) * r1);
     ctx.strokeStyle = major
-      ? 'rgba(232, 190, 105, 0.72)'
+      ? 'rgba(204, 166, 94, 0.42)'
       : mid
-      ? 'rgba(45, 212, 191, 0.35)'
-      : 'rgba(148, 163, 184, 0.20)';
-    ctx.lineWidth = major ? 2.4 : 1.1;
+      ? 'rgba(100, 148, 152, 0.20)'
+      : 'rgba(148, 163, 184, 0.12)';
+    ctx.lineWidth = major ? 1.8 : 0.9;
     ctx.stroke();
   }
 

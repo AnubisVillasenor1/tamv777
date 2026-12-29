@@ -1,0 +1,102 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Perfil público mínimo del operador autenticado (sin correo ni PII).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "photoUrl": { "type": "string", "maxLength": 500 },
+        "role": { "type": "string", "enum": ["operator"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "role", "createdAt", "updatedAt"]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "PII aislada por usuario (correo electrónico); acceso exclusivo del propietario o administrador.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 254 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "updatedAt"]
+    },
+    "CloudSnapshot": {
+      "title": "CloudSnapshot",
+      "description": "Metadatos compactos de respaldo SHA-256 sincronizados en la nube (sin llaves privadas).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "label": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "schemaVersion": { "type": "string", "enum": ["tamv.unified-backup.v1"] },
+        "snapshotSha256": { "type": "string", "minLength": 64, "maxLength": 64, "pattern": "^[a-f0-9]{64}$" },
+        "bookPiCount": { "type": "integer" },
+        "toipCount": { "type": "integer" },
+        "obsCount": { "type": "integer" },
+        "summaryNote": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "label", "schemaVersion", "snapshotSha256", "bookPiCount", "toipCount", "obsCount", "createdAt", "updatedAt"]
+    },
+    "ToipCloudRecord": {
+      "title": "ToipCloudRecord",
+      "description": "Índice verificable de registros TOIP-RPR 0.4 en la nube por propietario.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "recordId": { "type": "string", "minLength": 3, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "classification": { "type": "string", "enum": ["PRIMARY", "DERIVED"] },
+        "sha256": { "type": "string", "minLength": 64, "maxLength": 64, "pattern": "^[a-f0-9]{64}$" },
+        "sha512": { "type": "string", "minLength": 128, "maxLength": 128, "pattern": "^[a-f0-9]{128}$" },
+        "issuer": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "parentId": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "recordId", "title", "classification", "sha256", "sha512", "issuer", "createdAt", "updatedAt"]
+    },
+    "ObsAlertNote": {
+      "title": "ObsAlertNote",
+      "description": "Notas de auditoría de observabilidad nativa (Observabilidad != Autorización).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 3, "maxLength": 140 },
+        "severity": { "type": "string", "enum": ["INFO", "WARN", "CRITICAL"] },
+        "decision": { "type": "string", "enum": ["ALLOW", "DENY", "NOT_EVALUATED"] },
+        "summary": { "type": "string", "minLength": 3, "maxLength": 600 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "severity", "decision", "summary", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Perfil mínimo del usuario autenticado (sin correo electrónico)."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateInfo" },
+      "description": "Información privada (email) aislada del perfil público."
+    },
+    "/users/{userId}/snapshots/{snapshotId}": {
+      "schema": { "$ref": "#/entities/CloudSnapshot" },
+      "description": "Instantáneas compactas SHA-256 de respaldos del ecosistema."
+    },
+    "/users/{userId}/toipRecords/{recordId}": {
+      "schema": { "$ref": "#/entities/ToipCloudRecord" },
+      "description": "Índice en la nube de registros TOIP-RPR 0.4."
+    },
+    "/users/{userId}/obsNotes/{noteId}": {
+      "schema": { "$ref": "#/entities/ObsAlertNote" },
+      "description": "Anotaciones de observabilidad con distinción explícita NOT_EVALUATED."
+    }
+  }
+}

@@ -412,6 +412,51 @@ export function IsabellaView({ kernel, onKernelUpdate }: IsabellaViewProps) {
                     </div>
                   )}
 
+                  {p.gobernanza && (
+                    <div className="rounded-md border border-border-hairline bg-obsidian px-3 py-2.5 space-y-1.5 text-[11px] font-mono">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-ink-subtle">
+                          Tupla <span className="text-ink">{p.gobernanza.tupleId}</span> · {p.gobernanza.skillId} ({p.gobernanza.autonomyLevel})
+                        </span>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span
+                            className={
+                              p.gobernanza.tupleStatus === 'DENIED'
+                                ? 'text-[#F87171]'
+                                : p.gobernanza.tupleStatus === 'PENDING_HUMAN'
+                                ? 'text-gold'
+                                : 'text-teal'
+                            }
+                          >
+                            GOV: {p.gobernanza.tupleStatus}
+                          </span>
+                          <span aria-hidden="true" className="text-border-strong">|</span>
+                          <span
+                            className={
+                              p.gobernanza.quarantineVerdict === 'QUARANTINE'
+                                ? 'text-gold'
+                                : p.gobernanza.quarantineVerdict === 'REVIEW_REQUIRED'
+                                ? 'text-ink'
+                                : 'text-teal'
+                            }
+                          >
+                            Q: {p.gobernanza.quarantineVerdict}
+                          </span>
+                        </div>
+                      </div>
+                      {p.gobernanza.violations.length > 0 && (
+                        <div className="text-[#F87171]">
+                          Violación Dignity: {p.gobernanza.violations.join(' · ')}
+                        </div>
+                      )}
+                      {p.gobernanza.quarantineReasons.length > 0 && (
+                        <div className="text-ink-subtle">
+                          {p.gobernanza.quarantineReasons[0]}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
                   <ol className="space-y-1 text-xs text-ink-muted list-decimal list-inside">
                     {p.pasosPropuestos.map((paso, idx) => (
                       <li key={idx}>{paso}</li>
@@ -422,13 +467,17 @@ export function IsabellaView({ kernel, onKernelUpdate }: IsabellaViewProps) {
                     <div className="flex flex-wrap items-center gap-2.5 pt-2 border-t border-border-hairline">
                       <button
                         type="button"
-                        disabled={decidingId === p.id}
+                        disabled={decidingId === p.id || p.gobernanza?.tupleStatus === 'DENIED'}
                         onClick={() => void handleDecide(p.id, 'aprobada')}
-                        className="inline-flex items-center gap-1.5 rounded-md bg-gold px-3.5 py-1.5 text-xs font-semibold text-obsidian hover:bg-gold-soft disabled:opacity-50 cursor-pointer"
+                        className="inline-flex items-center gap-1.5 rounded-md bg-gold px-3.5 py-1.5 text-xs font-semibold text-obsidian hover:bg-gold-soft disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
                       >
                         <Check className="h-3.5 w-3.5" />
                         <span>
-                          {p.tipoAccion === 'alerta' ? 'Aprobar y emitir alerta' : 'Aprobar y crear expediente'}
+                          {p.gobernanza?.tupleStatus === 'DENIED'
+                            ? 'Bloqueado por Dignity Policy'
+                            : p.tipoAccion === 'alerta'
+                            ? 'Aprobar y emitir alerta'
+                            : 'Aprobar y crear expediente'}
                         </span>
                       </button>
                       <button

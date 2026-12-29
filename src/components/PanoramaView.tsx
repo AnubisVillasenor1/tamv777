@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { ArrowRight, ArrowUpRight, Layers, ShieldCheck } from 'lucide-react';
+import { RepoActivityCharts } from './RepoActivityCharts';
 import type { NavSection, RepoRecord, TamvDataset } from '../types';
 
 interface PanoramaViewProps {
@@ -192,6 +193,11 @@ export function PanoramaView({
             </div>
           </div>
         </div>
+      </section>
+
+      {/* Interactive Recharts Activity & Commits Timeline (163 repos) */}
+      <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <RepoActivityCharts repos={repos} compact />
       </section>
 
       {/* Era Evolution Chart + Cross-Account Bridge Topology */}

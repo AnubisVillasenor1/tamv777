@@ -1,15 +1,9 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import {
-  createBeamTexture,
   createBrushedRoughnessTexture,
   createFloorDeckTextures,
-  createGlowSpriteTexture,
 } from './proceduralTextures';
 import { CAMERA_PRESETS, buildTopologyGraph } from './topologyData';
 import {
@@ -103,7 +97,6 @@ interface NodeVisual {
   group: THREE.Group;
   hitMesh: THREE.Mesh;
   emissiveMats: THREE.MeshStandardMaterial[];
-  haloSprite?: THREE.Sprite;
   poolMat?: THREE.ShaderMaterial;
   spinPart?: THREE.Object3D;
   spinPart2?: THREE.Object3D;
@@ -142,12 +135,17 @@ export interface TopologySceneController {
   updateLiveState: (inputs: TopologyLiveInputs) => void;
   setFilter: (filter: LayerFilter) => void;
   setCameraPreset: (preset: CameraPresetId) => void;
+  resetCamera: () => void;
+  focusNode: (id: string) => void;
+  setIsolateMode: (isolate: boolean) => void;
   setPlaying: (playing: boolean) => void;
   setSpeed: (speed: number) => void;
   setShowLabels: (show: boolean) => void;
   setSelectedId: (id: string | null) => void;
+  setHcuScenarioFactor: (factor: number) => void;
   fireBurst: (targetNodeId?: string, kind?: 'normal' | 'fault' | 'causal') => void;
   getNodes: () => TopologyNodeSpec[];
+  getEdges: () => TopologyEdgeSpec[];
   dispose: () => void;
 }
 
@@ -179,11 +177,41 @@ function ssacHex(state?: string, fallback = 0x35e6cf): number {
 function nodeMatchesFilter(spec: TopologyNodeSpec, filter: LayerFilter): boolean {
   if (filter === 'all') return true;
   if (spec.kind === 'core') return true;
-  if (filter === 'causal') return spec.kind === 'causal' || spec.kind === 'federation';
+  if (filter === 'purpose') {
+    return (
+      spec.kind === 'user' ||
+      spec.kind === 'intake' ||
+      spec.kind === 'openscience' ||
+      spec.kind === 'outcome' ||
+      spec.kind === 'causal' ||
+      spec.kind === 'external'
+    );
+  }
+  if (filter === 'causal') {
+    return (
+      spec.kind === 'causal' ||
+      spec.kind === 'federation' ||
+      spec.kind === 'user' ||
+      spec.kind === 'intake' ||
+      spec.kind === 'openscience' ||
+      spec.kind === 'outcome'
+    );
+  }
   if (filter === 'federations') return spec.kind === 'federation' || spec.kind === 'runtime';
   if (filter === 'runtimes') return spec.kind === 'runtime' || spec.kind === 'federation';
   if (filter === 'subsystems') return spec.kind === 'subsystem' || spec.kind === 'federation';
-  if (filter === 'external') return spec.kind === 'external' || spec.kind === 'federation' || spec.kind === 'causal';
+  if (filter === 'hcu') return spec.kind === 'hcu' || spec.kind === 'federation';
+  if (filter === 'external') {
+    return (
+      spec.kind === 'external' ||
+      spec.kind === 'user' ||
+      spec.kind === 'intake' ||
+      spec.kind === 'openscience' ||
+      spec.kind === 'outcome' ||
+      spec.kind === 'federation' ||
+      spec.kind === 'causal'
+    );
+  }
   return true;
 }
 
@@ -201,7 +229,7 @@ export function createTopologyScene(options: TopologySceneOptions): TopologyScen
   });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.22;
+  renderer.toneMappingExposure = 0.98;
   renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
   renderer.setSize(width, height);
   renderer.shadowMap.enabled = !isSoftwareGl;
@@ -213,8 +241,8 @@ export function createTopologyScene(options: TopologySceneOptions): TopologyScen
   container.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x0b1220);
-  scene.fog = new THREE.FogExp2(0x0d1626, 0.0115);
+  scene.background = new THREE.Color(0x0b0f16);
+  scene.fog = new THREE.FogExp2(0x0b0f16, 0.0085);
 
   const pmrem = new THREE.PMREMGenerator(renderer);
   const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
@@ -228,26 +256,11 @@ export function createTopologyScene(options: TopologySceneOptions): TopologyScen
   controls.target.set(...CAMERA_PRESETS[0].target);
   controls.enableDamping = !isSoftwareGl;
   controls.dampingFactor = 0.06;
-  controls.minDistance = 8.5;
-  controls.maxDistance = 44;
+  controls.minDistance = 5.5;
+  controls.maxDistance = 46;
   controls.maxPolarAngle = Math.PI * 0.54;
   controls.autoRotate = false;
   controls.update();
-
-  // Optional real GPU selective bloom composer
-  let composer: EffectComposer | null = null;
-  if (!isSoftwareGl) {
-    composer = new EffectComposer(renderer);
-    composer.addPass(new RenderPass(scene, camera));
-    const bloom = new UnrealBloomPass(
-      new THREE.Vector2(width, height),
-      0.52, // crisp optical halo, never washed out
-      0.42,
-      0.68
-    );
-    composer.addPass(bloom);
-    composer.addPass(new OutputPass());
-  }
 
   // Disposables registry
   const geometriesToDispose: THREE.BufferGeometry[] = [];
@@ -271,11 +284,11 @@ export function createTopologyScene(options: TopologySceneOptions): TopologyScen
   const skyMat = trackMat(createSkyDomeMaterial());
   scene.add(new THREE.Mesh(skyGeo, skyMat));
 
-  // Studio high-contrast warm/cool 3-point lighting rig
-  const hemi = new THREE.HemisphereLight(0xaad2ff, 0x1c2536, 1.35);
+  // Balanced architectural 3-point lighting rig (crisp metallic form, zero washout)
+  const hemi = new THREE.HemisphereLight(0xb8cbe0, 0x161d26, 0.85);
   scene.add(hemi);
 
-  const keyLight = new THREE.DirectionalLight(0xfff0d6, 3.0);
+  const keyLight = new THREE.DirectionalLight(0xfff4e4, 2.2);
   keyLight.position.set(16, 26, 15);
   if (!isSoftwareGl) {
     keyLight.castShadow = true;
@@ -291,15 +304,15 @@ export function createTopologyScene(options: TopologySceneOptions): TopologyScen
   }
   scene.add(keyLight);
 
-  const rimLight = new THREE.DirectionalLight(0x52c7ff, 1.85);
+  const rimLight = new THREE.DirectionalLight(0x7cb8d9, 0.95);
   rimLight.position.set(-20, 12, -16);
   scene.add(rimLight);
 
-  const fillLight = new THREE.DirectionalLight(0xd4a853, 0.85);
+  const fillLight = new THREE.DirectionalLight(0x9b8655, 0.42);
   fillLight.position.set(0, -8, 18);
   scene.add(fillLight);
 
-  const coreLight = new THREE.PointLight(0xf6c96e, 14, 30, 1.35);
+  const coreLight = new THREE.PointLight(0xd4a853, 2.8, 16, 2.0);
   coreLight.position.set(0, 1.8, 0);
   scene.add(coreLight);
 
@@ -314,47 +327,45 @@ export function createTopologyScene(options: TopologySceneOptions): TopologyScen
   trackTex(deckTex.bumpMap);
 
   const brushedRough = trackTex(createBrushedRoughnessTexture());
-  const glowTex = trackTex(createGlowSpriteTexture());
-  const beamTex = trackTex(createBeamTexture());
 
-  // Calibrated High-Contrast Architectural PBR Materials
+  // Calibrated Architectural PBR Materials (matte graphite, satin titanium, brushed champagne gold)
   const titaniumMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: 0x3b4d66,
-      metalness: 0.84,
-      roughness: 0.3,
+      color: 0x3f4c5c,
+      metalness: 0.78,
+      roughness: 0.36,
       roughnessMap: brushedRough,
-      envMapIntensity: 1.45,
+      envMapIntensity: 0.95,
     })
   );
   const graphiteMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: 0x202c3d,
-      metalness: 0.45,
-      roughness: 0.62,
-      envMapIntensity: 1.15,
+      color: 0x1a212b,
+      metalness: 0.35,
+      roughness: 0.72,
+      envMapIntensity: 0.7,
     })
   );
   const brushedGoldMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: 0xebb95e,
-      metalness: 0.94,
-      roughness: 0.2,
-      envMapIntensity: 1.65,
+      color: 0xc9a050,
+      metalness: 0.88,
+      roughness: 0.28,
+      envMapIntensity: 1.05,
     })
   );
   const edgeGoldMat = trackMat(
     new THREE.LineBasicMaterial({
-      color: 0xebb95e,
+      color: 0xc9a050,
       transparent: true,
-      opacity: 0.55,
+      opacity: 0.34,
     })
   );
   const edgeTealMat = trackMat(
     new THREE.LineBasicMaterial({
-      color: 0x35e6cf,
+      color: 0x5aa8a0,
       transparent: true,
-      opacity: 0.48,
+      opacity: 0.3,
     })
   );
   const hitProxyMat = trackMat(new THREE.MeshBasicMaterial({ visible: false }));
@@ -398,19 +409,19 @@ export function createTopologyScene(options: TopologySceneOptions): TopologyScen
   deckDisc.receiveShadow = true;
   daisGroup.add(deckDisc);
 
-  // Outer machined champagne-gold bezel ring & glowing cyan rim track
-  const outerBezelGeo = trackGeo(new THREE.TorusGeometry(14.48, 0.14, 16, 128));
+  // Outer machined champagne-gold bezel ring & subtle slate rim hairline
+  const outerBezelGeo = trackGeo(new THREE.TorusGeometry(14.48, 0.12, 16, 128));
   const outerBezel = new THREE.Mesh(outerBezelGeo, brushedGoldMat);
   outerBezel.rotation.x = Math.PI / 2;
   outerBezel.position.y = -0.02;
   daisGroup.add(outerBezel);
 
-  const outerGlowRingGeo = trackGeo(new THREE.TorusGeometry(14.85, 0.045, 12, 128));
+  const outerGlowRingGeo = trackGeo(new THREE.TorusGeometry(14.85, 0.03, 10, 128));
   const outerGlowRingMat = trackMat(
     new THREE.MeshBasicMaterial({
-      color: 0x35e6cf,
+      color: 0x4b7580,
       transparent: true,
-      opacity: 0.72,
+      opacity: 0.36,
     })
   );
   const outerGlowRing = new THREE.Mesh(outerGlowRingGeo, outerGlowRingMat);
@@ -419,12 +430,12 @@ export function createTopologyScene(options: TopologySceneOptions): TopologyScen
   daisGroup.add(outerGlowRing);
 
   // Subtle architectural upper halo ring tying the 5 causal stages together
-  const upperRingGeo = trackGeo(new THREE.TorusGeometry(9.65, 0.032, 8, 96));
+  const upperRingGeo = trackGeo(new THREE.TorusGeometry(9.65, 0.022, 8, 96));
   const upperRingMat = trackMat(
     new THREE.MeshBasicMaterial({
-      color: 0xebb95e,
+      color: 0xc9a050,
       transparent: true,
-      opacity: 0.24,
+      opacity: 0.18,
     })
   );
   const upperRing = new THREE.Mesh(upperRingGeo, upperRingMat);
@@ -432,51 +443,7 @@ export function createTopologyScene(options: TopologySceneOptions): TopologyScen
   upperRing.position.y = 4.75;
   daisGroup.add(upperRing);
 
-  // Central rising sovereign light pillar
-  const beamGeo = trackGeo(new THREE.CylinderGeometry(0.6, 2.35, 12.2, 32, 1, true));
-  const beamMat = trackMat(
-    new THREE.MeshBasicMaterial({
-      color: 0xf4c86c,
-      alphaMap: beamTex,
-      transparent: true,
-      opacity: 0.14,
-      side: THREE.DoubleSide,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    })
-  );
-  const beam = new THREE.Mesh(beamGeo, beamMat);
-  beam.position.y = 5.4;
-  daisGroup.add(beam);
-
   scene.add(daisGroup);
-
-  // Crisp subtle ambient dust field
-  const dustCount = 320;
-  const dustPos = new Float32Array(dustCount * 3);
-  for (let i = 0; i < dustCount; i++) {
-    const r = 13 + Math.random() * 28;
-    const theta = Math.random() * Math.PI * 2;
-    const y = -4 + Math.random() * 22;
-    dustPos[i * 3] = Math.cos(theta) * r;
-    dustPos[i * 3 + 1] = y;
-    dustPos[i * 3 + 2] = Math.sin(theta) * r;
-  }
-  const dustGeo = trackGeo(new THREE.BufferGeometry());
-  dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
-  const dustMat = trackMat(
-    new THREE.PointsMaterial({
-      color: 0x9ec5fe,
-      map: glowTex,
-      size: 0.28,
-      transparent: true,
-      opacity: 0.45,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    })
-  );
-  const dustPoints = new THREE.Points(dustGeo, dustMat);
-  scene.add(dustPoints);
 
   // Build graph data
   const graph = buildTopologyGraph(options.subsystems, options.repoCount);
@@ -512,33 +479,19 @@ export function createTopologyScene(options: TopologySceneOptions): TopologyScen
   const subBaseGeo = trackGeo(createSteppedPedestalGeometry(0.44, 0.28, 0.22));
   const subPrismGeo = trackGeo(new THREE.OctahedronGeometry(0.24, 0));
 
+  const hcuCoreGeo = trackGeo(new THREE.OctahedronGeometry(0.32, 0));
+  const hcuRingGeo = trackGeo(new THREE.TorusGeometry(0.48, 0.032, 8, 28));
+
   const extCoreGeo = trackGeo(new THREE.IcosahedronGeometry(0.58, 1));
   const extRingAGeo = trackGeo(new THREE.TorusGeometry(0.95, 0.055, 12, 48));
   const extRingBGeo = trackGeo(new THREE.TorusGeometry(1.26, 0.032, 10, 64));
   const poolGeo = trackGeo(new THREE.PlaneGeometry(3.8, 3.8));
 
-  function makeHaloSprite(hexColor: number, scale: number, opacity: number): THREE.Sprite {
-    const mat = trackMat(
-      new THREE.SpriteMaterial({
-        map: glowTex,
-        color: hexColor,
-        transparent: true,
-        opacity,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      })
-    );
-    const sp = new THREE.Sprite(mat);
-    sp.scale.set(scale, scale, 1);
-    return sp;
-  }
-
-  // Construct sculpted composite 3D node assemblies
+  // Construct sculpted composite 3D node assemblies (clean matte-metallic, zero glow blobs)
   for (const spec of graph.nodes) {
     const group = new THREE.Group();
     group.position.set(...spec.position);
     const emissiveMats: THREE.MeshStandardMaterial[] = [];
-    let haloSprite: THREE.Sprite | undefined;
     let poolMat: THREE.ShaderMaterial | undefined;
     let spinPart: THREE.Object3D | undefined;
     let spinPart2: THREE.Object3D | undefined;
@@ -548,9 +501,9 @@ export function createTopologyScene(options: TopologySceneOptions): TopologyScen
       new THREE.MeshStandardMaterial({
         color: spec.accentHex,
         emissive: spec.accentHex,
-        emissiveIntensity: spec.kind === 'core' ? 1.35 : 0.95,
-        metalness: 0.35,
-        roughness: 0.2,
+        emissiveIntensity: spec.kind === 'core' ? 0.36 : 0.24,
+        metalness: 0.48,
+        roughness: 0.34,
       })
     );
     emissiveMats.push(accentMat);
@@ -573,16 +526,16 @@ export function createTopologyScene(options: TopologySceneOptions): TopologyScen
       plinthTrim.position.y = -1.1;
       group.add(plinthTrim);
 
-      // Luminous inner geodesic crystal
+      // Brushed champagne-gold inner geodesic crystal
       const innerCrystal = new THREE.Mesh(
         trackGeo(new THREE.OctahedronGeometry(0.84, 0)),
         trackMat(
           new THREE.MeshStandardMaterial({
-            color: 0xffdf99,
-            emissive: 0xeeb856,
-            emissiveIntensity: 1.55,
-            metalness: 0.4,
-            roughness: 0.14,
+            color: 0xd9b366,
+            emissive: 0xc29542,
+            emissiveIntensity: 0.34,
+            metalness: 0.72,
+            roughness: 0.26,
           })
         )
       );
@@ -632,11 +585,7 @@ export function createTopologyScene(options: TopologySceneOptions): TopologyScen
         group.add(pylon);
       }
 
-      haloSprite = makeHaloSprite(0xf6c96e, 6.2, 0.46);
-      haloSprite.position.y = 0.32;
-      group.add(haloSprite);
-
-      // Grounded pool on the dais directly beneath core
+      // Grounded etched marker beneath core
       poolMat = trackMat(createGroundPoolMaterial(0xd4a853));
       const pool = new THREE.Mesh(poolGeo, poolMat);
       pool.rotation.x = -Math.PI / 2;
@@ -692,10 +641,6 @@ export function createTopologyScene(options: TopologySceneOptions): TopologyScen
       group.add(halo);
       spinPart = halo;
 
-      haloSprite = makeHaloSprite(spec.accentHex, 3.1, 0.44);
-      haloSprite.position.y = 1.5;
-      group.add(haloSprite);
-
       // Vertical support pillar down to orbital dais
       const dropH = spec.position[1] - -4.9;
       if (dropH > 0.2) {
@@ -744,10 +689,6 @@ export function createTopologyScene(options: TopologySceneOptions): TopologyScen
       group.add(gem);
       spinPart = gem;
 
-      haloSprite = makeHaloSprite(spec.accentHex, 2.35, 0.42);
-      haloSprite.position.y = 0.78;
-      group.add(haloSprite);
-
       hitRadius = 1.3;
     } else if (spec.kind === 'runtime') {
       // Dual Runtime Orbital Capsule
@@ -768,10 +709,6 @@ export function createTopologyScene(options: TopologySceneOptions): TopologyScen
       group.add(beacon);
       spinPart2 = beacon;
 
-      haloSprite = makeHaloSprite(spec.accentHex, 1.55, 0.34);
-      haloSprite.position.y = 0.5;
-      group.add(haloSprite);
-
       hitRadius = 0.78;
     } else if (spec.kind === 'subsystem') {
       // Machined 2-Part TRKI Subsystem Node anchored directly near deck
@@ -784,11 +721,19 @@ export function createTopologyScene(options: TopologySceneOptions): TopologyScen
       group.add(prism);
       spinPart = prism;
 
-      haloSprite = makeHaloSprite(spec.accentHex, 0.95, 0.28);
-      haloSprite.position.y = 0.2;
-      group.add(haloSprite);
-
       hitRadius = 0.58;
+    } else if (spec.kind === 'hcu') {
+      // Synthetic-provisional HCU atom crystal with subtle tilted orbit ring
+      const crystal = new THREE.Mesh(hcuCoreGeo, accentMat);
+      group.add(crystal);
+      spinPart = crystal;
+
+      const ring = new THREE.Mesh(hcuRingGeo, brushedGoldMat);
+      ring.rotation.x = Math.PI * 0.36;
+      group.add(ring);
+      spinPart2 = ring;
+
+      hitRadius = 0.68;
     } else if (spec.kind === 'external') {
       // Orbital Relay Satellite (Drive, GitHub, TSLEP/TAMV-IW)
       const body = new THREE.Mesh(extCoreGeo, titaniumMat);
@@ -809,10 +754,141 @@ export function createTopologyScene(options: TopologySceneOptions): TopologyScen
       mast.position.y = -0.95;
       group.add(mast);
 
-      haloSprite = makeHaloSprite(spec.accentHex, 3.0, 0.42);
-      group.add(haloSprite);
-
       hitRadius = 1.35;
+    } else if (spec.kind === 'user') {
+      // Sculpted Human / Sovereign Citizen Anchor (front-center focal point)
+      const base = new THREE.Mesh(
+        trackGeo(createSteppedPedestalGeometry(1.38, 0.96, 0.56)),
+        graphiteMat
+      );
+      base.position.y = -0.92;
+      group.add(base);
+
+      const compassRing = new THREE.Mesh(
+        trackGeo(new THREE.TorusGeometry(1.24, 0.045, 12, 48)),
+        brushedGoldMat
+      );
+      compassRing.rotation.x = Math.PI / 2;
+      compassRing.position.y = -0.58;
+      group.add(compassRing);
+
+      // Abstract architectural figure silhouette (matte titanium torso + brass crown head)
+      const torso = new THREE.Mesh(
+        trackGeo(new THREE.CylinderGeometry(0.32, 0.52, 1.05, 8)),
+        titaniumMat
+      );
+      torso.position.y = 0.14;
+      group.add(torso);
+
+      const head = new THREE.Mesh(
+        trackGeo(new THREE.IcosahedronGeometry(0.34, 1)),
+        brushedGoldMat
+      );
+      head.position.y = 0.98;
+      group.add(head);
+
+      const halo = new THREE.Mesh(
+        trackGeo(new THREE.TorusGeometry(0.86, 0.032, 10, 48)),
+        accentMat
+      );
+      halo.rotation.x = Math.PI * 0.42;
+      halo.position.y = 0.42;
+      group.add(halo);
+      spinPart = halo;
+
+      hitRadius = 1.65;
+    } else if (spec.kind === 'intake') {
+      // External Intake & Verification Gate (dual filter frame + inspection prism)
+      const base = new THREE.Mesh(
+        trackGeo(createSteppedPedestalGeometry(1.05, 0.72, 0.42)),
+        graphiteMat
+      );
+      base.position.y = -0.95;
+      group.add(base);
+
+      const pillarL = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.24, 1.68, 0.32)), titaniumMat);
+      pillarL.position.set(-0.68, 0.05, 0);
+      group.add(pillarL);
+      const pillarR = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.24, 1.68, 0.32)), titaniumMat);
+      pillarR.position.set(0.68, 0.05, 0);
+      group.add(pillarR);
+
+      const lintel = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.66, 0.22, 0.38)), brushedGoldMat);
+      lintel.position.y = 0.95;
+      group.add(lintel);
+
+      const filterCore = new THREE.Mesh(trackGeo(new THREE.OctahedronGeometry(0.46, 0)), accentMat);
+      filterCore.position.y = 0.1;
+      group.add(filterCore);
+      spinPart = filterCore;
+
+      const scanCollar = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.62, 0.03, 8, 32)), accentMat);
+      scanCollar.rotation.x = Math.PI / 2;
+      scanCollar.position.y = 0.1;
+      group.add(scanCollar);
+      spinPart2 = scanCollar;
+
+      hitRadius = 1.5;
+    } else if (spec.kind === 'openscience') {
+      // Global Open Science Observatory Armillary Sphere (FAIR / DOI / ORCID / Peer Review)
+      const core = new THREE.Mesh(trackGeo(new THREE.IcosahedronGeometry(0.56, 1)), graphiteMat);
+      group.add(core);
+
+      const meridianA = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(1.04, 0.042, 12, 56)), accentMat);
+      group.add(meridianA);
+      spinPart = meridianA;
+
+      const meridianB = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(1.22, 0.034, 10, 56)), brushedGoldMat);
+      meridianB.rotation.y = Math.PI / 2;
+      group.add(meridianB);
+      spinPart2 = meridianB;
+
+      const equator = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(1.38, 0.026, 10, 64)), titaniumMat);
+      equator.rotation.x = Math.PI / 2;
+      group.add(equator);
+
+      // 4 cardinal index nodes representing FAIR principles
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2;
+        const pip = new THREE.Mesh(trackGeo(new THREE.OctahedronGeometry(0.11, 0)), brushedGoldMat);
+        pip.position.set(Math.cos(a) * 1.38, 0, Math.sin(a) * 1.38);
+        group.add(pip);
+      }
+
+      hitRadius = 1.65;
+    } else if (spec.kind === 'outcome') {
+      // Verifiable Outcome Obelisk / Proof Seal Monument
+      const plinth = new THREE.Mesh(
+        trackGeo(createSteppedPedestalGeometry(1.12, 0.72, 0.48)),
+        graphiteMat
+      );
+      plinth.position.y = -0.92;
+      group.add(plinth);
+
+      const column = new THREE.Mesh(
+        trackGeo(new THREE.CylinderGeometry(0.36, 0.56, 1.35, 6)),
+        titaniumMat
+      );
+      column.position.y = 0.0;
+      group.add(column);
+
+      const sealBand = new THREE.Mesh(
+        trackGeo(new THREE.TorusGeometry(0.56, 0.055, 10, 32)),
+        brushedGoldMat
+      );
+      sealBand.rotation.x = Math.PI / 2;
+      sealBand.position.y = 0.28;
+      group.add(sealBand);
+
+      const capStone = new THREE.Mesh(
+        trackGeo(new THREE.OctahedronGeometry(0.38, 0)),
+        accentMat
+      );
+      capStone.position.y = 1.02;
+      group.add(capStone);
+      spinPart = capStone;
+
+      hitRadius = 1.5;
     }
 
     const hitMesh = new THREE.Mesh(hitSphereGeo, hitProxyMat);
@@ -828,7 +904,6 @@ export function createTopologyScene(options: TopologySceneOptions): TopologyScen
       group,
       hitMesh,
       emissiveMats,
-      haloSprite,
       poolMat,
       spinPart,
       spinPart2,
@@ -852,18 +927,22 @@ export function createTopologyScene(options: TopologySceneOptions): TopologyScen
 
     const curve = new THREE.CatmullRomCurve3([start.clone(), mid, end.clone()]);
     const tubularSegments = edge.channel === 'subsystem' ? 16 : edge.channel === 'feedback' ? 52 : 34;
-    const thickness = edge.thickness * 1.18;
+    const thickness = edge.thickness * 0.96;
     const tubeGeo = trackGeo(new THREE.TubeGeometry(curve, tubularSegments, thickness, 8, false));
     const baseOpacity =
       edge.channel === 'causal'
-        ? 0.92
+        ? 0.84
+        : edge.channel === 'user' || edge.channel === 'outcome'
+        ? 0.8
+        : edge.channel === 'intake' || edge.channel === 'openscience'
+        ? 0.76
         : edge.channel === 'federation'
-        ? 0.82
-        : edge.channel === 'tslep'
         ? 0.72
+        : edge.channel === 'tslep'
+        ? 0.64
         : edge.channel === 'subsystem'
-        ? 0.36
-        : 0.65;
+        ? 0.26
+        : 0.5;
 
     const tubeMat = trackMat(createConduitShaderMaterial(edge.colorHex, edge.baseSpeed * 1.4, baseOpacity));
     const mesh = new THREE.Mesh(tubeGeo, tubeMat);
@@ -920,28 +999,26 @@ export function createTopologyScene(options: TopologySceneOptions): TopologyScen
 
   const totalInstances = packetSlots.length + BURST_POOL_SIZE;
 
-  const headGeo = trackGeo(new THREE.OctahedronGeometry(0.115, 0));
-  headGeo.scale(0.9, 1.85, 0.9);
+  const headGeo = trackGeo(new THREE.OctahedronGeometry(0.105, 0));
+  headGeo.scale(0.85, 1.65, 0.85);
   const headMat = trackMat(
     new THREE.MeshBasicMaterial({
       color: 0xffffff,
-      toneMapped: false,
     })
   );
   const headMesh = new THREE.InstancedMesh(headGeo, headMat, totalInstances);
   headMesh.frustumCulled = false;
   headMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
 
-  const tailGeo = trackGeo(new THREE.CylinderGeometry(0.065, 0.008, 0.92, 6));
-  tailGeo.translate(0, -0.48, 0);
+  const tailGeo = trackGeo(new THREE.CylinderGeometry(0.052, 0.006, 0.72, 6));
+  tailGeo.translate(0, -0.38, 0);
   const tailMat = trackMat(
     new THREE.MeshBasicMaterial({
       color: 0xffffff,
       transparent: true,
-      opacity: 0.68,
-      blending: THREE.AdditiveBlending,
+      opacity: 0.48,
+      blending: THREE.NormalBlending,
       depthWrite: false,
-      toneMapped: false,
     })
   );
   const tailMesh = new THREE.InstancedMesh(tailGeo, tailMat, totalInstances);
@@ -966,10 +1043,13 @@ export function createTopologyScene(options: TopologySceneOptions): TopologyScen
   // Runtime state
   let playing = true;
   let speedMultiplier = 1.0;
+  let hcuScenarioFactor = 1.0;
   let showLabels = true;
+  let isolateSelected = false;
   let currentFilter: LayerFilter = 'all';
   let hoveredNodeId: string | null = null;
   let selectedNodeId: string | null = null;
+  const connectedNodeIds = new Set<string>();
   let transitioningCamera = false;
   let disposed = false;
   let frameId = 0;
@@ -1028,16 +1108,48 @@ export function createTopologyScene(options: TopologySceneOptions): TopologyScen
     });
   }
 
+  function rebuildNeighborhood() {
+    connectedNodeIds.clear();
+    if (!selectedNodeId) return;
+    connectedNodeIds.add(selectedNodeId);
+    for (const ev of edgeVisuals) {
+      if (ev.spec.from === selectedNodeId) connectedNodeIds.add(ev.spec.to);
+      if (ev.spec.to === selectedNodeId) connectedNodeIds.add(ev.spec.from);
+    }
+  }
+
+  function applyEdgeDimming() {
+    for (const ev of edgeVisuals) {
+      const touchesSelection =
+        selectedNodeId !== null &&
+        (ev.spec.from === selectedNodeId || ev.spec.to === selectedNodeId);
+      const dimmed = selectedNodeId !== null && !touchesSelection;
+      ev.material.uniforms.uDim.value = dimmed ? 1.0 : 0.0;
+      ev.material.uniforms.uBoosted.value = touchesSelection ? 1.0 : ev.boosted ? 1.0 : 0.0;
+      if (isolateSelected && selectedNodeId !== null) {
+        ev.mesh.visible = ev.active && touchesSelection;
+      } else {
+        ev.mesh.visible = ev.active;
+      }
+    }
+  }
+
   function applyFilterVisibility() {
+    rebuildNeighborhood();
     nodeVisuals.forEach((nv) => {
-      nv.group.visible = nodeMatchesFilter(nv.spec, currentFilter);
+      const filterOk = nodeMatchesFilter(nv.spec, currentFilter);
+      if (isolateSelected && selectedNodeId !== null) {
+        nv.group.visible = filterOk && connectedNodeIds.has(nv.spec.id);
+      } else {
+        nv.group.visible = filterOk;
+      }
     });
     edgeVisuals.forEach((ev) => {
       const fromVis = nodeVisuals.get(ev.spec.from)?.group.visible ?? false;
       const toVis = nodeVisuals.get(ev.spec.to)?.group.visible ?? false;
       ev.active = fromVis && toVis;
-      ev.mesh.visible = ev.active;
     });
+    applyEdgeDimming();
   }
 
   function updateLiveState(inputs: TopologyLiveInputs) {
@@ -1064,9 +1176,8 @@ export function createTopologyScene(options: TopologySceneOptions): TopologyScen
         nv.emissiveMats.forEach((m) => {
           m.color.setHex(col);
           m.emissive.setHex(col);
-          m.emissiveIntensity = fn?.estado === 'abierto' ? 1.65 : fn?.estado === 'semiabierto' ? 1.35 : 0.95;
+          m.emissiveIntensity = fn?.estado === 'abierto' ? 0.85 : fn?.estado === 'semiabierto' ? 0.56 : 0.28;
         });
-        if (nv.haloSprite) (nv.haloSprite.material as THREE.SpriteMaterial).color.setHex(col);
         if (nv.poolMat) nv.poolMat.uniforms.uColor.value.setHex(col);
       } else if (nv.spec.kind === 'runtime') {
         const st = ssacStates[nv.spec.id];
@@ -1076,9 +1187,8 @@ export function createTopologyScene(options: TopologySceneOptions): TopologyScen
           m.color.setHex(col);
           m.emissive.setHex(col);
           m.emissiveIntensity =
-            st === 'QUARANTINED' ? 1.5 : st === 'ISLAND' ? 1.3 : (rt?.activeSlots ?? 0) > 0 ? 1.25 : 0.85;
+            st === 'QUARANTINED' ? 0.82 : st === 'ISLAND' ? 0.58 : (rt?.activeSlots ?? 0) > 0 ? 0.5 : 0.22;
         });
-        if (nv.haloSprite) (nv.haloSprite.material as THREE.SpriteMaterial).color.setHex(col);
       } else if (nv.spec.kind === 'causal' && nv.spec.stageKey) {
         const st = stepMap.get(nv.spec.stageKey);
         const col =
@@ -1087,22 +1197,22 @@ export function createTopologyScene(options: TopologySceneOptions): TopologyScen
             : st === 'ok'
             ? 0x35e6cf
             : running
-            ? 0xffe08a
+            ? 0xe8c772
             : nv.spec.accentHex;
         nv.emissiveMats.forEach((m) => {
           m.color.setHex(col);
           m.emissive.setHex(col);
-          m.emissiveIntensity = running ? 1.45 : st ? 1.15 : 0.88;
+          m.emissiveIntensity = st === 'bloqueado' || st === 'error' ? 0.84 : running ? 0.6 : st ? 0.44 : 0.24;
         });
-        if (nv.haloSprite) (nv.haloSprite.material as THREE.SpriteMaterial).color.setHex(col);
       } else if (nv.spec.kind === 'core') {
         const isEmergency = haal && haal.emergencyPlan !== 'NORMAL';
-        const col = isEmergency ? 0xffb340 : 0x35e6cf;
+        const col = isEmergency ? 0xe59c3c : 0x35c9b6;
         nv.emissiveMats.forEach((m) => {
           m.color.setHex(col);
           m.emissive.setHex(col);
+          m.emissiveIntensity = isEmergency ? 0.62 : 0.34;
         });
-        if (nv.poolMat) nv.poolMat.uniforms.uColor.value.setHex(isEmergency ? 0xff5a66 : 0xd4a853);
+        if (nv.poolMat) nv.poolMat.uniforms.uColor.value.setHex(isEmergency ? 0xe55a66 : 0xc9a050);
       }
     });
 
@@ -1145,8 +1255,8 @@ export function createTopologyScene(options: TopologySceneOptions): TopologyScen
       ev.boosted = boosted;
       ev.material.uniforms.uColor.value.setHex(col);
       ev.material.uniforms.uBlocked.value = blocked ? 1.0 : 0.0;
-      ev.material.uniforms.uBoosted.value = boosted ? 1.0 : 0.0;
     });
+    applyEdgeDimming();
   }
 
   function updatePointerFromEvent(e: PointerEvent) {
@@ -1189,6 +1299,7 @@ export function createTopologyScene(options: TopologySceneOptions): TopologyScen
     if (dx * dx + dy * dy > 36) return;
     const hit = pickNode(e);
     selectedNodeId = hit?.id ?? null;
+    applyFilterVisibility();
     onSelectNode(hit);
     if (hit) fireBurst(hit.id, 'normal');
   }
@@ -1210,7 +1321,6 @@ export function createTopologyScene(options: TopologySceneOptions): TopologyScen
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     renderer.setSize(w, h);
-    composer?.setSize(w, h);
   });
   resizeObserver.observe(container);
 
@@ -1271,18 +1381,40 @@ export function createTopologyScene(options: TopologySceneOptions): TopologyScen
     const out: ProjectedLabel[] = [];
     nodeVisuals.forEach((nv) => {
       if (!nv.group.visible) return;
-      // Keep default label layer super crisp and uncluttered!
-      if (nv.spec.kind === 'subsystem' && currentFilter !== 'subsystems') return;
+      // Keep label layer uncluttered and neighbor-aware when a node is selected
+      const isDirectNeighbor = selectedNodeId !== null && connectedNodeIds.has(nv.spec.id);
+      if (nv.spec.kind === 'subsystem' && currentFilter !== 'subsystems' && !isDirectNeighbor) return;
+      if (
+        nv.spec.kind === 'hcu' &&
+        currentFilter !== 'hcu' &&
+        selectedNodeId !== nv.spec.id &&
+        hoveredNodeId !== nv.spec.id &&
+        !isDirectNeighbor
+      ) {
+        return;
+      }
       if (
         nv.spec.kind === 'runtime' &&
         currentFilter !== 'runtimes' &&
         selectedNodeId !== nv.spec.id &&
-        hoveredNodeId !== nv.spec.id
+        hoveredNodeId !== nv.spec.id &&
+        !isDirectNeighbor
       ) {
         return;
       }
       _p1.copy(nv.group.position);
-      _p1.y += nv.spec.kind === 'core' ? 2.85 : nv.spec.kind === 'federation' ? 2.15 : nv.spec.kind === 'causal' ? 1.38 : 1.05;
+      _p1.y +=
+        nv.spec.kind === 'core'
+          ? 2.85
+          : nv.spec.kind === 'federation'
+          ? 2.15
+          : nv.spec.kind === 'user' || nv.spec.kind === 'openscience' || nv.spec.kind === 'outcome'
+          ? 1.95
+          : nv.spec.kind === 'intake'
+          ? 1.75
+          : nv.spec.kind === 'causal'
+          ? 1.38
+          : 1.05;
       _proj.copy(_p1).project(camera);
       const visible =
         _proj.z >= -1 &&
@@ -1295,12 +1427,19 @@ export function createTopologyScene(options: TopologySceneOptions): TopologyScen
       const sy = (-_proj.y * 0.5 + 0.5) * h;
       const dimmed =
         selectedNodeId !== null &&
-        selectedNodeId !== nv.spec.id &&
-        nv.spec.federationId !== selectedNodeId;
+        !isDirectNeighbor;
       out.push({
         id: nv.spec.id,
         label: nv.spec.shortLabel,
-        sub: nv.spec.kind === 'federation' || nv.spec.kind === 'causal' ? nv.spec.subLabel : '',
+        sub:
+          nv.spec.kind === 'federation' ||
+          nv.spec.kind === 'causal' ||
+          nv.spec.kind === 'user' ||
+          nv.spec.kind === 'intake' ||
+          nv.spec.kind === 'openscience' ||
+          nv.spec.kind === 'outcome'
+            ? nv.spec.subLabel
+            : '',
         kind: nv.spec.kind,
         x: sx,
         y: sy,
@@ -1345,7 +1484,6 @@ export function createTopologyScene(options: TopologySceneOptions): TopologyScen
     for (const part of coreSpinParts) {
       part.obj.rotation[part.axis] += dt * part.rate * (playing ? speedMultiplier : 0.12);
     }
-    dustPoints.rotation.y += dt * 0.012;
 
     nodeVisuals.forEach((nv, id) => {
       if (!nv.group.visible) return;
@@ -1365,16 +1503,30 @@ export function createTopologyScene(options: TopologySceneOptions): TopologyScen
     for (let i = 0; i < packetSlots.length; i++) {
       const slot = packetSlots[i];
       const ev = edgeVisuals[slot.edgeIdx];
-      if (!ev || !ev.active || ev.blocked) {
+      if (!ev || !ev.active || !ev.mesh.visible || ev.blocked) {
+        hidePacket(i);
+        continue;
+      }
+      if (
+        selectedNodeId !== null &&
+        ev.spec.from !== selectedNodeId &&
+        ev.spec.to !== selectedNodeId
+      ) {
         hidePacket(i);
         continue;
       }
       if (playing) {
         const boost = ev.boosted ? 1.75 : 1.0;
-        slot.t = (slot.t + dt * slot.speed * speedMultiplier * boost) % 1;
+        const hcuScale = ev.spec.channel === 'hcu' ? hcuScenarioFactor : 1.0;
+        slot.t = (slot.t + dt * slot.speed * speedMultiplier * boost * hcuScale) % 1;
       }
       const pColor = ev.boosted ? 0xffe08a : slot.colorHex;
-      placePacket(i, ev.curve, slot.t, pColor, ev.boosted ? slot.scale * 1.28 : slot.scale);
+      const packetScale = ev.boosted
+        ? slot.scale * 1.28
+        : ev.spec.channel === 'hcu'
+        ? slot.scale * (0.8 + 0.25 * hcuScenarioFactor)
+        : slot.scale;
+      placePacket(i, ev.curve, slot.t, pColor, packetScale);
       activePackets++;
     }
 
@@ -1408,8 +1560,7 @@ export function createTopologyScene(options: TopologySceneOptions): TopologyScen
     if (headMesh.instanceColor) headMesh.instanceColor.needsUpdate = true;
     if (tailMesh.instanceColor) tailMesh.instanceColor.needsUpdate = true;
 
-    if (composer) composer.render();
-    else renderer.render(scene, camera);
+    renderer.render(scene, camera);
 
     if (now - lastLabelPush > (isSoftwareGl ? 150 : 48)) {
       lastLabelPush = now;
@@ -1442,6 +1593,36 @@ export function createTopologyScene(options: TopologySceneOptions): TopologyScen
       _camTargetLook.set(...p.target);
       transitioningCamera = true;
     },
+    resetCamera() {
+      const p = CAMERA_PRESETS[0];
+      _camTargetPos.set(...p.position);
+      _camTargetLook.set(...p.target);
+      transitioningCamera = true;
+    },
+    focusNode(id) {
+      const nv = nodeVisuals.get(id);
+      if (!nv) return;
+      const dist =
+        nv.spec.kind === 'core'
+          ? 12.5
+          : nv.spec.kind === 'federation' || nv.spec.kind === 'external'
+          ? 9.2
+          : nv.spec.kind === 'causal'
+          ? 8.5
+          : 6.8;
+      _camTargetLook.set(nv.group.position.x, nv.group.position.y + 0.35, nv.group.position.z);
+      const dir = new THREE.Vector3().subVectors(camera.position, controls.target);
+      if (dir.lengthSq() < 0.01) dir.set(0.7, 0.5, 1);
+      dir.normalize();
+      _camTargetPos.copy(_camTargetLook).addScaledVector(dir, dist);
+      _camTargetPos.y = Math.max(_camTargetPos.y, nv.group.position.y + 2.2);
+      transitioningCamera = true;
+    },
+    setIsolateMode(isolate) {
+      isolateSelected = isolate;
+      applyFilterVisibility();
+      pushLabels();
+    },
     setPlaying(p) {
       playing = p;
     },
@@ -1454,10 +1635,27 @@ export function createTopologyScene(options: TopologySceneOptions): TopologyScen
     },
     setSelectedId(id) {
       selectedNodeId = id;
+      applyFilterVisibility();
       pushLabels();
+    },
+    setHcuScenarioFactor(factor) {
+      hcuScenarioFactor = factor;
+      edgeVisuals.forEach((ev) => {
+        if (ev.spec.channel === 'hcu') {
+          ev.material.uniforms.uBoosted.value = factor > 1.02 ? 1.0 : 0.0;
+        }
+      });
+      nodeVisuals.forEach((nv) => {
+        if (nv.spec.kind === 'hcu') {
+          nv.emissiveMats.forEach((m) => {
+            m.emissiveIntensity = 0.22 + factor * 0.24;
+          });
+        }
+      });
     },
     fireBurst,
     getNodes: () => graph.nodes,
+    getEdges: () => graph.edges,
     dispose() {
       disposed = true;
       cancelAnimationFrame(frameId);
@@ -1468,7 +1666,6 @@ export function createTopologyScene(options: TopologySceneOptions): TopologyScen
       renderer.domElement.removeEventListener('pointerup', onPointerUp);
       renderer.domElement.removeEventListener('webglcontextlost', onContextLostEvt);
       controls.dispose();
-      composer?.dispose();
       geometriesToDispose.forEach((g) => g.dispose());
       materialsToDispose.forEach((m) => m.dispose());
       texturesToDispose.forEach((t) => t.dispose());

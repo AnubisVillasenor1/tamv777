@@ -16,6 +16,7 @@ import {
   type LiveKernelState,
   type LivePipelineRun,
 } from '../lib/runtimeApi';
+import { FederationImpactSimulator } from './FederationImpactSimulator';
 import { LiveTopologyGraph } from './LiveTopologyGraph';
 import type { LiveNavSection } from './TopBar';
 
@@ -257,6 +258,13 @@ export function LiveEcosystemView({
         repoCount={repoCount}
         onNavigate={onNavigate}
         onKernelUpdate={onKernelUpdate}
+      />
+
+      {/* Interactive Impact & Sync-Drift Simulator on the Causal Map */}
+      <FederationImpactSimulator
+        kernel={kernel}
+        onKernelUpdate={onKernelUpdate}
+        compact
       />
 
       {/* Main Live Causal Pipeline Runner */}

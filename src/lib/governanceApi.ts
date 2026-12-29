@@ -156,6 +156,8 @@ export interface FairSplitEntry {
   createdAt: string;
   eoctId: string;
   receiptHashSha256: string;
+  msrEntryId?: string | null;
+  msrReference?: string | null;
 }
 
 export interface SignedReleaseManifest {
@@ -318,7 +320,7 @@ export const governanceApi = {
       { method: 'POST', body: JSON.stringify(patch) }
     ),
   recordFairSplit: (payload: { projectTitle: string; totalMxn: number; creatorPct: number; creatorDid: string; note: string }) =>
-    req<{ entry: FairSplitEntry; gov: GovernanceSnapshot; state: LiveKernelState }>(
+    req<{ entry: FairSplitEntry; msrEntry?: { entryId: string; reference: string } | null; gov: GovernanceSnapshot; state: LiveKernelState }>(
       '/api/gov/v1/fairsplit',
       { method: 'POST', body: JSON.stringify(payload) }
     ),

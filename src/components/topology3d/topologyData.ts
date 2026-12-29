@@ -1,9 +1,17 @@
+import hcuModel from '../../data/desarrolloRepo/hcu-federation-model.json';
 import type {
   CameraPresetId,
+  HcuScenarioId,
   TopologyEdgeSpec,
   TopologyNodeSpec,
   TrkiSubsystemSummary,
 } from './topologyTypes';
+
+export const HCU_SCENARIO_FACTORS: Record<HcuScenarioId, { label: string; factor: number }> = {
+  baseline: { label: 'Base (1.0×)', factor: hcuModel.scenarioFactors.baseline },
+  conservative: { label: 'Conservador (0.75×)', factor: hcuModel.scenarioFactors.conservative },
+  collaborative: { label: 'Colaborativo (1.1×)', factor: hcuModel.scenarioFactors.collaborative },
+};
 
 export const FEDERATION_IDS = ['F1', 'F2', 'F3', 'F4', 'F5', 'F6', 'F7'] as const;
 
@@ -52,11 +60,93 @@ export interface CameraPresetConfig {
 }
 
 export const CAMERA_PRESETS: CameraPresetConfig[] = [
-  { id: 'orbital', label: 'Orbital', position: [15.8, 10.6, 20.5], target: [0, 0.3, 0] },
+  { id: 'orbital', label: 'Orbital', position: [17.5, 11.4, 23.0], target: [0, 0.8, 1.2] },
+  { id: 'purpose', label: 'Ciclo completo', position: [0, 12.2, 29.0], target: [0, 1.5, 1.5] },
   { id: 'causal', label: 'Cadena causal', position: [0, 6.2, 18.2], target: [0, 4.1, -1.8] },
   { id: 'heptafederation', label: 'Heptafederación', position: [0, 6.8, 18.5], target: [0, -0.6, 0] },
   { id: 'subsystems', label: 'Subsistemas', position: [12.5, 2.2, 15.8], target: [0, -3.2, 0] },
-  { id: 'topdown', label: 'Cenital', position: [0, 30.5, 0.9], target: [0, -0.4, 0] },
+  { id: 'topdown', label: 'Cenital', position: [0, 34.0, 1.2], target: [0, 0.5, 1.2] },
+];
+
+export interface PurposeJourneyStep {
+  id: string;
+  step: number;
+  nodeId: string;
+  tag: string;
+  title: string;
+  why: string;
+  how: string;
+  benefit: string;
+  maturity: 'REAL LOCAL' | 'CONTRATO LISTO' | 'DISEÑO ABIERTO';
+}
+
+export const PURPOSE_JOURNEY_STEPS: PurposeJourneyStep[] = [
+  {
+    id: 'causa-usuario',
+    step: 1,
+    nodeId: 'EXT-USER',
+    tag: 'CAUSA Y ORIGEN',
+    title: 'Por qué existe todo esto: devolver control al usuario',
+    why: 'Las plataformas opacas deciden sobre datos y comunidades sin mostrar evidencia ni permitir auditar o revocar decisiones.',
+    how: 'El usuario y la comunidad entran aquí: envían consultas o reportes, otorgan o revocan consentimiento, aprueban decisiones críticas (HITL) y reciben salidas verificables.',
+    benefit: 'Soberanía práctica sobre los datos propios y decisiones humanas trazables en lugar de cajas negras.',
+    maturity: 'REAL LOCAL',
+  },
+  {
+    id: 'ingesta-verificacion',
+    step: 2,
+    nodeId: 'EXT-INGESTA',
+    tag: 'ENTRADA Y VERIFICACIÓN EXTERIOR',
+    title: 'Cómo recibe y verifica datos del mundo real',
+    why: 'Conectar información externa sin filtros contamina el razonamiento y expone datos personales.',
+    how: 'Reportes ciudadanos, Google Drive, repositorios de GitHub y fuentes externas pasan por redacción de PII mexicana (CURP, RFC, CLABE, correo, teléfono), hash SHA-256, validación de esquema y cuarentena fail-closed antes de ingresar.',
+    benefit: 'Solo entran datos íntegros, atribuidos y sin fuga de identidad personal.',
+    maturity: 'REAL LOCAL',
+  },
+  {
+    id: 'gobernanza-causal',
+    step: 3,
+    nodeId: 'CAUSAL-MDX4',
+    tag: 'SISTEMA CAUSAL INTERNO',
+    title: 'Cómo procesa y decide sin auto-autorizarse',
+    why: 'Una IA útil no debe tener permiso de ejecutar cambios sensibles por sí sola.',
+    how: 'Isabella IA analiza y propone; MD-X4, CROWN y los circuit breakers de la Heptafederación F1–F7 validan reglas fail-closed y detienen cualquier flujo riesgoso o fuera de política.',
+    benefit: 'Separación clara entre análisis cognitivo, autorización soberana y ejecución real.',
+    maturity: 'REAL LOCAL',
+  },
+  {
+    id: 'open-science',
+    step: 4,
+    nodeId: 'EXT-OPENSCIENCE',
+    tag: 'OPEN SCIENCE GLOBAL',
+    title: 'Cómo participa e intercambia con la ciencia abierta',
+    why: 'Un sistema cerrado no puede demostrar reproducibilidad ni aprovechar revisión externa independiente.',
+    how: 'Los protocolos, métricas anonimizadas y paquetes de evidencia se preparan bajo principios FAIR para revisión por pares y registros abiertos (ORCID, DOI, Zenodo, arXiv); a cambio, literatura verificable nutre a Isabella.',
+    benefit: 'Auditable por terceros, ciencia reproducible sin exponer datos privados y mejora basada en evidencia pública.',
+    maturity: 'CONTRATO LISTO',
+  },
+  {
+    id: 'resultados',
+    step: 5,
+    nodeId: 'EXT-OUTCOME',
+    tag: 'RESULTADOS CONCRETOS',
+    title: 'Qué produce todo este proceso en la práctica',
+    why: 'La arquitectura solo tiene sentido si genera entregables tangibles y comprobables.',
+    how: 'Consolida expedientes RDM-TOS versionados, tesorería transparente en MXN, alertas comunitarias, recibos criptográficos BookPI/MSR (SHA-256 + HMAC + raíz Merkle) y respaldos descargables JSON/CSV.',
+    benefit: 'Evidencia verificable por cualquiera, rendición de cuentas clara y continuidad auditable.',
+    maturity: 'REAL LOCAL',
+  },
+  {
+    id: 'retorno-usuario',
+    step: 6,
+    nodeId: 'EXT-USER',
+    tag: 'BENEFICIO Y RETORNO',
+    title: 'Cómo vuelve el resultado al usuario para cerrar el ciclo',
+    why: 'Un sistema soberano debe rendir cuentas directamente a quien lo usa y permitir corregir el rumbo.',
+    how: 'Cada resultado retorna al usuario con su traza de evidencia, explicación legible y controles para impugnar, volver a evaluar, exportar o revocar su consentimiento en cualquier momento.',
+    benefit: 'Confianza comprobable, mejora continua y participación real sin dependencia ciega de terceros.',
+    maturity: 'REAL LOCAL',
+  },
 ];
 
 const FEDERATION_DESCRIPTIONS: Record<(typeof FEDERATION_IDS)[number], { name: string; desc: string }> = {
@@ -483,6 +573,63 @@ export function buildTopologyGraph(
       targetSection: 'hypercore',
       federationId: 'F3',
       description: 'Motor criptográfico real: HKDF-SHA256, AES-256-GCM con AAD, Ed25519, SHA-512 y control de época de claves.',
+      maturity: 'LOCAL_REAL',
+    },
+    {
+      id: 'EXT-USER',
+      label: 'Usuario y Comunidad (Tú estás aquí)',
+      shortLabel: 'Usuario',
+      subLabel: 'Consentimiento · HITL',
+      kind: 'user',
+      layer: 'purpose',
+      position: [0, 2.35, 14.8],
+      accentHex: 0xe5c47b,
+      targetSection: 'gobernanza',
+      maturity: 'LOCAL_REAL',
+      description:
+        'Punto de entrada y retorno humano del sistema. Aquí las personas envían consultas o reportes, otorgan/revocan consentimiento, aprueban decisiones sensibles (HITL) y reciben respuestas y evidencia verificable por terceros.',
+    },
+    {
+      id: 'EXT-INGESTA',
+      label: 'Ingesta y Verificación Exterior',
+      shortLabel: 'Ingesta / Verif.',
+      subLabel: 'PII MX · SHA-256 · Cuarentena',
+      kind: 'intake',
+      layer: 'purpose',
+      position: [-13.6, 3.85, 0.4],
+      accentHex: 0x6ea8c9,
+      targetSection: 'rdm',
+      maturity: 'LOCAL_REAL',
+      description:
+        'Aduana de datos del mundo exterior: recibe reportes ciudadanos, documentos de Drive y repositorios de GitHub, aplica redacción automática de PII mexicana (CURP, RFC, CLABE, correo, teléfono), verifica esquema/hashes SHA-256 y envía anomalías a cuarentena.',
+    },
+    {
+      id: 'EXT-OPENSCIENCE',
+      label: 'Open Science Global (FAIR · DOI · ORCID)',
+      shortLabel: 'Open Science',
+      subLabel: 'FAIR · DOI · Revisión',
+      kind: 'openscience',
+      layer: 'purpose',
+      position: [14.0, 4.1, -3.0],
+      accentHex: 0x7aa2d4,
+      targetSection: 'toip',
+      maturity: 'CONTRACT_READY',
+      description:
+        'Puente bidireccional con el ecosistema científico abierto (principios FAIR, Zenodo, ORCID, DOI, arXiv). Publicación futura solo con paquetes anonimizados y auditables sin PII; la literatura y revisión externa retroalimentan la base verificada de Isabella.',
+    },
+    {
+      id: 'EXT-OUTCOME',
+      label: 'Resultados y Beneficio Verificable',
+      shortLabel: 'Resultados',
+      subLabel: 'Expediente · MXN · Evidencia',
+      kind: 'outcome',
+      layer: 'purpose',
+      position: [9.0, 2.4, 11.2],
+      accentHex: 0x35c9b6,
+      targetSection: 'ecosistema',
+      maturity: 'LOCAL_REAL',
+      description:
+        'Entregables concretos que justifican el sistema: expedientes comunitarios RDM-TOS versionados, tesorería transparente MXN, alertas verificadas, recibos criptográficos BookPI/MSR (SHA-256 + HMAC + Merkle) y código abierto auditable.',
     },
   ];
 
@@ -536,8 +683,208 @@ export function buildTopologyGraph(
       packetsCount: 2,
       thickness: 0.026,
       federationId: 'F1',
+    },
+    // End-to-End Purpose & External World Loop
+    {
+      id: 'E-USER-INGESTA',
+      from: 'EXT-USER',
+      to: 'EXT-INGESTA',
+      channel: 'user',
+      colorHex: 0xe5c47b,
+      arcHeight: 2.1,
+      baseSpeed: 0.26,
+      packetsCount: 3,
+      thickness: 0.045,
+    },
+    {
+      id: 'E-GITHUB-INGESTA',
+      from: 'EXT-GITHUB',
+      to: 'EXT-INGESTA',
+      channel: 'intake',
+      colorHex: 0x8ea4bc,
+      arcHeight: 1.1,
+      baseSpeed: 0.2,
+      packetsCount: 2,
+      thickness: 0.028,
+    },
+    {
+      id: 'E-DRIVE-INGESTA',
+      from: 'EXT-DRIVE',
+      to: 'EXT-USER',
+      channel: 'user',
+      colorHex: 0x5ea882,
+      arcHeight: 0.9,
+      baseSpeed: 0.18,
+      packetsCount: 1,
+      thickness: 0.026,
+    },
+    {
+      id: 'E-INGESTA-TERR',
+      from: 'EXT-INGESTA',
+      to: 'CAUSAL-TERR',
+      channel: 'intake',
+      colorHex: 0x6ea8c9,
+      arcHeight: 1.2,
+      baseSpeed: 0.3,
+      packetsCount: 3,
+      thickness: 0.048,
+    },
+    {
+      id: 'E-USER-HITL-ISA',
+      from: 'EXT-USER',
+      to: 'CAUSAL-ISA',
+      channel: 'user',
+      colorHex: 0xd4b36a,
+      arcHeight: 2.8,
+      baseSpeed: 0.18,
+      packetsCount: 2,
+      thickness: 0.03,
+    },
+    {
+      id: 'E-USER-CONSENT-MDX4',
+      from: 'EXT-USER',
+      to: 'CAUSAL-MDX4',
+      channel: 'user',
+      colorHex: 0xd4a853,
+      arcHeight: 3.1,
+      baseSpeed: 0.16,
+      packetsCount: 2,
+      thickness: 0.028,
+    },
+    {
+      id: 'E-BPI-OPENSCI',
+      from: 'CAUSAL-BPI',
+      to: 'EXT-OPENSCIENCE',
+      channel: 'openscience',
+      colorHex: 0x7aa2d4,
+      arcHeight: 1.15,
+      baseSpeed: 0.24,
+      packetsCount: 2,
+      thickness: 0.044,
+    },
+    {
+      id: 'E-OPENSCI-ISA',
+      from: 'EXT-OPENSCIENCE',
+      to: 'CAUSAL-ISA',
+      channel: 'openscience',
+      colorHex: 0x7aa2d4,
+      arcHeight: 3.2,
+      baseSpeed: 0.16,
+      packetsCount: 2,
+      thickness: 0.03,
+    },
+    {
+      id: 'E-BPI-OUTCOME',
+      from: 'CAUSAL-BPI',
+      to: 'EXT-OUTCOME',
+      channel: 'outcome',
+      colorHex: 0x35c9b6,
+      arcHeight: 1.4,
+      baseSpeed: 0.26,
+      packetsCount: 3,
+      thickness: 0.044,
+    },
+    {
+      id: 'E-RDM-OUTCOME',
+      from: 'CAUSAL-RDM',
+      to: 'EXT-OUTCOME',
+      channel: 'outcome',
+      colorHex: 0x35c9b6,
+      arcHeight: 1.9,
+      baseSpeed: 0.22,
+      packetsCount: 2,
+      thickness: 0.036,
+    },
+    {
+      id: 'E-OPENSCI-OUTCOME',
+      from: 'EXT-OPENSCIENCE',
+      to: 'EXT-OUTCOME',
+      channel: 'openscience',
+      colorHex: 0x6ba6b8,
+      arcHeight: 1.5,
+      baseSpeed: 0.2,
+      packetsCount: 2,
+      thickness: 0.032,
+    },
+    {
+      id: 'E-OUTCOME-USER',
+      from: 'EXT-OUTCOME',
+      to: 'EXT-USER',
+      channel: 'outcome',
+      colorHex: 0x35c9b6,
+      arcHeight: 1.25,
+      baseSpeed: 0.3,
+      packetsCount: 3,
+      thickness: 0.052,
     }
   );
+
+  // 7. HCU 21 Synthetic-Provisional Atoms & 21 Hyperedges (from desarrollo-tamv-online-network)
+  const hcuDomainById = new Map(hcuModel.domains.map((d) => [d.id, d]));
+  const atomsByDomain = new Map<string, typeof hcuModel.atoms>();
+  for (const atom of hcuModel.atoms) {
+    const arr = atomsByDomain.get(atom.domainId) ?? [];
+    arr.push(atom);
+    atomsByDomain.set(atom.domainId, arr);
+  }
+
+  for (const [domainId, domainAtoms] of atomsByDomain.entries()) {
+    const dom = hcuDomainById.get(domainId);
+    if (!dom) continue;
+    const fid = dom.federationCode as (typeof FEDERATION_IDS)[number];
+    const parentPos = fedPositions[fid];
+    if (!parentPos) continue;
+    const baseAngle = Math.atan2(parentPos[2], parentPos[0]);
+
+    domainAtoms.forEach((atom, aIdx) => {
+      const spread = (aIdx - 1) * 0.21;
+      const radius = 12.1 + ((atom.influenceX - 50) / 100) * 1.4;
+      const ax = Math.cos(baseAngle + spread) * radius;
+      const az = Math.sin(baseAngle + spread) * radius;
+      const ay = 1.65 + (aIdx % 2) * 0.85 + ((atom.evidenceZ - 18) / 20) * 0.55;
+
+      nodes.push({
+        id: atom.id,
+        label: atom.nameEs,
+        shortLabel: atom.nameEs.length > 18 ? `${atom.nameEs.slice(0, 16)}…` : atom.nameEs,
+        subLabel: `${fid} · sintético`,
+        kind: 'hcu',
+        layer: 'hcu',
+        position: [ax, ay, az],
+        accentHex: FEDERATION_COLORS[fid],
+        targetSection: 'hub',
+        federationId: fid,
+        hcuMeta: {
+          domainId: dom.id,
+          domainNameEs: dom.nameEs,
+          influenceX: atom.influenceX,
+          riskY: atom.riskY,
+          evidenceZ: atom.evidenceZ,
+          status: hcuModel.status,
+        },
+        description: `${atom.descriptionEs} (Perfil synthetic-provisional: X=${atom.influenceX}, Y=${atom.riskY}, Z=${atom.evidenceZ}. No son mediciones reales).`,
+      });
+    });
+  }
+
+  for (const he of hcuModel.hyperedges) {
+    const fromId = he.sourceAtomIds[0];
+    const toId = he.targetAtomIds[0];
+    if (!fromId || !toId) continue;
+    const isNegative = he.sign === -1;
+    edges.push({
+      id: `E-HCU-${he.id}`,
+      from: fromId,
+      to: toId,
+      channel: 'hcu',
+      colorHex: isNegative ? 0xf59e0b : 0x2dd4bf,
+      arcHeight: isNegative ? 1.55 : 0.75 + he.weight * 1.6,
+      baseSpeed: 0.16 + he.weight * 0.45,
+      packetsCount: 1,
+      thickness: isNegative ? 0.026 : 0.017 + he.weight * 0.022,
+      hcuSign: isNegative ? -1 : 1,
+    });
+  }
 
   return { nodes, edges };
 }

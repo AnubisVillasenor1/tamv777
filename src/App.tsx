@@ -12,6 +12,13 @@ import { DriveView } from './components/DriveView';
 import { ArchiveHubView } from './components/ArchiveHubView';
 import { GlobalSearchModal } from './components/GlobalSearchModal';
 import { ProfileAuditView } from './components/ProfileAuditView';
+import { DesarrolloHubView } from './components/DesarrolloHubView';
+import { BackupRestoreModal } from './components/BackupRestoreModal';
+import { EvidenceLabView } from './components/EvidenceLabView';
+import { ToipView } from './components/ToipView';
+import { ObservabilityView } from './components/ObservabilityView';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { FirebaseProvider } from './lib/firestoreAuth';
 import { syncLiveGitHub } from './lib/githubSync';
 import { kernelApi, type LiveKernelState } from './lib/runtimeApi';
 import type { TamvDataset } from './types';
@@ -31,6 +38,7 @@ export default function App() {
   const [syncMessage, setSyncMessage] = useState<string | null>(null);
   const [syncError, setSyncError] = useState<string | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [backupOpen, setBackupOpen] = useState(false);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -84,11 +92,14 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-obsidian text-ink">
+    <ErrorBoundary>
+      <FirebaseProvider>
+        <div className="min-h-screen flex flex-col bg-obsidian text-ink">
       <TopBar
         activeSection={section}
         onNavigate={setSection}
         onSync={() => void handleSync()}
+        onOpenBackup={() => setBackupOpen(true)}
         syncing={syncing}
       />
 
@@ -170,6 +181,9 @@ export default function App() {
                 repoCount={repos.length}
               />
             )}
+            {section === 'hub' && (
+              <DesarrolloHubView onKernelUpdate={setKernel} onNavigate={setSection} />
+            )}
             {section === 'hypercore' && (
               <HyperCoreView onKernelUpdate={setKernel} />
             )}
@@ -182,6 +196,15 @@ export default function App() {
                 onKernelUpdate={setKernel}
                 onNavigate={setSection}
               />
+            )}
+            {section === 'laboratorio' && (
+              <EvidenceLabView kernel={kernel} onKernelUpdate={setKernel} />
+            )}
+            {section === 'toip' && (
+              <ToipView onKernelUpdate={setKernel} />
+            )}
+            {section === 'observabilidad' && (
+              <ObservabilityView />
             )}
           </>
         )}
@@ -222,6 +245,19 @@ export default function App() {
           window.scrollTo({ top: 0, behavior: 'smooth' });
         }}
       />
-    </div>
+
+      <BackupRestoreModal
+        open={backupOpen}
+        onClose={() => setBackupOpen(false)}
+        kernel={kernel}
+        onRestored={(nextState) => {
+          setKernel(nextState);
+          setSyncError(null);
+          setSyncMessage('Respaldo JSON unificado restaurado y verificado.');
+        }}
+      />
+        </div>
+      </FirebaseProvider>
+    </ErrorBoundary>
   );
 }

@@ -56,6 +56,63 @@
         "resolvedAt": null
       },
       "timestamp": "2026-12-27T06:43:32.960Z"
+    },
+    {
+      "index": 1,
+      "decisionId": "TUP-MY6QWMIS-4D86",
+      "skillId": "SK-CONTENT",
+      "autonomyLevel": "L2",
+      "riskScore": 0.52,
+      "biasFlag": false,
+      "explainabilityScore": 0.91,
+      "status": "ALLOWED",
+      "violations": [],
+      "contractHash": "11e9ff656fbc8e7aa3bd4082e49e54ea3fe69ff02ef507d2a885860dbae3a03a",
+      "policyHash": "f6143b87879da3382f9d0cebe940b7a247e46a57f48d1094b9c6c59dcc28959e",
+      "dct": {
+        "dctId": "DCT-7A61DC72",
+        "issuer": "F1-A:IdentityPolicy",
+        "actorId": "isabella-ai-agent",
+        "skillId": "SK-CONTENT",
+        "allowedTools": [
+          "text_generator",
+          "image_generator",
+          "watermark_service"
+        ],
+        "autonomyCap": "L2",
+        "issuedAt": "2026-12-28T03:56:38.789Z",
+        "expiresAt": "2026-12-28T04:56:38.789Z",
+        "signatureEd25519B64": "dNZYBxW5cmMfJeRnN7zxHLA8m5fp+iNXq1JsYya1WNasD1bk1Iah9KwHa6rX3gywfGIXvH+AdXY89ksjua44Bg=="
+      },
+      "evidence": {
+        "actionSummary": "Propuesta de alerta por mantenimiento preventivo de red en Real del Monte\nSe propone emitir un aviso preventivo para informar a los nodos y personas usuarias de Real del Monte sobre la ventana programada de mantenimiento de la red local. La propuesta contempla criterios de comunicación escalonada, verificación de conectividad alterna y registro auditable de la notificación. Nin",
+        "requestedTool": "text_generator",
+        "ppp": {
+          "provenance": "isabella-gemini:F3",
+          "place": "Real del Monte, Hidalgo, MX",
+          "purpose": "propuesta_expediente_hitl"
+        },
+        "coherenceScore": 0.754,
+        "reputationScalar": 0.874,
+        "captureLatencyUs": 1195,
+        "disclosureCommitmentSha256": "2d3b79f4388f1c58b0ca49a96d23693cd56c34fbb7e82c238195e0e571175ef8",
+        "disclosureSalt": "9cb9253bb70ae1a625148884",
+        "payloadHashSha256": "81cd5733002e9ae4724be9f43f8fb7870426c3ce760369260c6f6cd7b35100c5",
+        "prevHash": "3a536ee140df9e3f785f293cf050cce6d21a93fdd3779b1a39700d351b96d6ff",
+        "tupleHash": "521d2b1c0ad47fd8cfd632493b2c98e84b866d4ec225a09e061d1a6523561977",
+        "signatureEd25519B64": "VE6T4HbuMUbZtaV/ih7ZIHplD1BArA2Z/oCn1rtVOPe8t5aHA9C3pYDujkUx8bZxd1JPkBTxOn8zDJd0gzxNAg=="
+      },
+      "humanDeltaChain": {
+        "terminalNode": "autonomous",
+        "resolved": true,
+        "requiredLevel": "L2",
+        "approverRole": null,
+        "approverId": null,
+        "rationale": null,
+        "approvalSignatureEd25519B64": null,
+        "resolvedAt": null
+      },
+      "timestamp": "2026-12-28T03:56:38.789Z"
     }
   ],
   "eoct": [
@@ -94,6 +151,54 @@
       "prevHash": "2b994163630ca41eeea2c8368e66aca49de207545d116ff1c8341d17c1949b13",
       "hash": "9f7d0781005511179d8b1cc8c9ac42abc6113d02c0132bff19d20f0261691fbf",
       "signatureEd25519B64": "3J1Tr/DWkSZLy8F9yL02pzqaembLT6EQ/O/nLs0smvFZhxACEtzLX+d9x00+D984B1g6Ziqsl42eq39t8dWcAw=="
+    },
+    {
+      "index": 3,
+      "eoctId": "EOCT-MY6QSJAO-F151",
+      "federationId": "F5",
+      "eventType": "FAIRSPLIT_DISTRIBUTED",
+      "actorDid": "did:tamv:smoke_creator",
+      "summary": "FairSplit 75/25 · $1 MXN · Proyecto colaborativo",
+      "timestamp": "2026-12-28T03:53:27.984Z",
+      "prevHash": "9f7d0781005511179d8b1cc8c9ac42abc6113d02c0132bff19d20f0261691fbf",
+      "hash": "7bc821e2bf212fe90042335d5e693f35a6eb7baf198404a736ebae9855992f7f",
+      "signatureEd25519B64": "UtuQP5wk3F/T1+f01EMPgzxWP5hEZu5YxG1+YPw9eGhZ8wiEI+keSvEBVnVd9dcKiZwQe0gWKH73Arn0hC+0BA=="
+    },
+    {
+      "index": 4,
+      "eoctId": "EOCT-MY6QSSN2-F41F",
+      "federationId": "F5",
+      "eventType": "FAIRSPLIT_DISTRIBUTED",
+      "actorDid": "did:tamv:smoke_creator",
+      "summary": "FairSplit 75/25 · $1 MXN · Proyecto colaborativo",
+      "timestamp": "2026-12-28T03:53:40.094Z",
+      "prevHash": "7bc821e2bf212fe90042335d5e693f35a6eb7baf198404a736ebae9855992f7f",
+      "hash": "74b432b41443b19e06761018867d487eea25781cfe684b764ed832a1120585a7",
+      "signatureEd25519B64": "2NGM105MGJ8rcMJh72e1N57cJX+uLXP4iB74t2Da6/4LbILrX+yJgSvK5wVhBMHIRD/4EB0Ah2GawOYuVV/aDQ=="
+    },
+    {
+      "index": 5,
+      "eoctId": "EOCT-MY6QT0T7-AB40",
+      "federationId": "F5",
+      "eventType": "FAIRSPLIT_DISTRIBUTED",
+      "actorDid": "did:tamv:smoke_creator",
+      "summary": "FairSplit 75/25 · $1,000 MXN · Smoke Test FairSplit",
+      "timestamp": "2026-12-28T03:53:50.683Z",
+      "prevHash": "74b432b41443b19e06761018867d487eea25781cfe684b764ed832a1120585a7",
+      "hash": "7f5b23854e3ef5bee545b1c5d83c517ccd9d8cb2463cf52946226d1a87b887c0",
+      "signatureEd25519B64": "0XA07oi+QF1e4OKlK3usJsk7A08GX/cPbvyfhBV3pKITVzU4QhwrQGw37+GMo7+PNZkH2R+QED7ECH9zCiMjBQ=="
+    },
+    {
+      "index": 6,
+      "eoctId": "EOCT-MY6QWMIT-DEB9",
+      "federationId": "F2",
+      "eventType": "GOVERNANCE_TUPLE",
+      "actorDid": "isabella-ai-agent",
+      "summary": "TUP-MY6QWMIS-4D86 (SK-CONTENT · L2) -> ALLOWED",
+      "timestamp": "2026-12-28T03:56:38.790Z",
+      "prevHash": "7f5b23854e3ef5bee545b1c5d83c517ccd9d8cb2463cf52946226d1a87b887c0",
+      "hash": "8c173bceeb1c9da55349f198521fc049b812abeb77cbda1d8e191ecebfa30742",
+      "signatureEd25519B64": "QHT8An9hYjGU1IemMCvKT1kktq1x+xB3zEz78Y1qpRwNr1qhlJbecmpkqsspsh1RVYIs+eb8jm2AAiolpIwJAA=="
     }
   ],
   "passports": [
@@ -118,6 +223,54 @@
   ],
   "fairsplit": [
     {
+      "id": "FS-MY6QT0T7-AA8D",
+      "projectTitle": "Smoke Test FairSplit",
+      "totalMxn": 1000,
+      "creatorPct": 75,
+      "infraPct": 25,
+      "creatorAmountMxn": 750,
+      "infraAmountMxn": 250,
+      "creatorDid": "did:tamv:smoke_creator",
+      "note": "smoke-test",
+      "createdAt": "2026-12-28T03:53:50.683Z",
+      "eoctId": "EOCT-MY6QT0T7-AB40",
+      "receiptHashSha256": "d97c4079f3b0c36205dfc5c40d0060728c622bb4af25b66f82ecd4a87647b4d1",
+      "msrEntryId": "MSR-MY6QT0T8-628C",
+      "msrReference": "FS-MY6QT0T7-AA8D"
+    },
+    {
+      "id": "FS-MY6QSSN1-D6C1",
+      "projectTitle": "Proyecto colaborativo",
+      "totalMxn": 1,
+      "creatorPct": 75,
+      "infraPct": 25,
+      "creatorAmountMxn": 0.75,
+      "infraAmountMxn": 0.25,
+      "creatorDid": "did:tamv:smoke_creator",
+      "note": "",
+      "createdAt": "2026-12-28T03:53:40.093Z",
+      "eoctId": "EOCT-MY6QSSN2-F41F",
+      "receiptHashSha256": "619c87921b8b05154f41e6531cee4206e03291ef9332a1fa72cb072353cec916",
+      "msrEntryId": "MSR-MY6QSSN4-0E04",
+      "msrReference": "FS-MY6QSSN1-D6C1"
+    },
+    {
+      "id": "FS-MY6QSJ9L-2046",
+      "projectTitle": "Proyecto colaborativo",
+      "totalMxn": 1,
+      "creatorPct": 75,
+      "infraPct": 25,
+      "creatorAmountMxn": 0.75,
+      "infraAmountMxn": 0.25,
+      "creatorDid": "did:tamv:smoke_creator",
+      "note": "",
+      "createdAt": "2026-12-28T03:53:27.945Z",
+      "eoctId": "EOCT-MY6QSJAO-F151",
+      "receiptHashSha256": "8855675545f8694f905e7cb366bf0d5d5e1774cc6ae30a1e5dd8eb58aa58db61",
+      "msrEntryId": "MSR-MY6QSJAQ-6095",
+      "msrReference": "FS-MY6QSJ9L-2046"
+    },
+    {
       "id": "FS-MY5HFEU8-54E8",
       "projectTitle": "Archivo comunitario Panteón Inglés (demo)",
       "totalMxn": 10000,
@@ -129,7 +282,9 @@
       "note": "Distribución inicial de referencia FairSplit 75/25.",
       "createdAt": "2026-12-27T06:43:32.960Z",
       "eoctId": "EOCT-MY5HFEU8-E1ED",
-      "receiptHashSha256": "1dc59f2a890748f5c6752fffdceac890b5e9aafa1e392c7b659a2623fe10aa05"
+      "receiptHashSha256": "1dc59f2a890748f5c6752fffdceac890b5e9aafa1e392c7b659a2623fe10aa05",
+      "msrEntryId": "MSR-MY6QSFMN-8F0E",
+      "msrReference": "FS-MY5HFEU8-54E8"
     }
   ],
   "policyRules": [
@@ -188,6 +343,7 @@
   ],
   "signedRelease": null,
   "reputationBySkill": {
-    "SK-AUDIT": 0.897
+    "SK-AUDIT": 0.897,
+    "SK-CONTENT": 0.874
   }
 }

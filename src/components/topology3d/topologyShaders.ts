@@ -1,17 +1,17 @@
 import * as THREE from 'three';
 
 /**
- * Atmospheric gradient sky dome so the 3D scene has rich studio depth instead of a black void.
+ * Atmospheric slate-obsidian studio gradient sky dome.
  */
 export function createSkyDomeMaterial(): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,
     uniforms: {
-      uZenith: { value: new THREE.Color(0x070d18) },
-      uHorizon: { value: new THREE.Color(0x16243a) },
-      uNadir: { value: new THREE.Color(0x05080f) },
-      uGlow: { value: new THREE.Color(0xd4a853) },
+      uZenith: { value: new THREE.Color(0x070a0f) },
+      uHorizon: { value: new THREE.Color(0x111822) },
+      uNadir: { value: new THREE.Color(0x05070b) },
+      uGlow: { value: new THREE.Color(0xc29c52) },
     },
     vertexShader: /* glsl */ `
       varying vec3 vWorldDir;
@@ -30,10 +30,10 @@ export function createSkyDomeMaterial(): THREE.ShaderMaterial {
       void main() {
         float h = vWorldDir.y;
         vec3 col = h >= 0.0
-          ? mix(uHorizon, uZenith, pow(clamp(h, 0.0, 1.0), 0.65))
-          : mix(uHorizon, uNadir, pow(clamp(-h, 0.0, 1.0), 0.55));
-        float horizonBand = exp(-pow(h * 5.2, 2.0));
-        col += uGlow * horizonBand * 0.055;
+          ? mix(uHorizon, uZenith, pow(clamp(h, 0.0, 1.0), 0.7))
+          : mix(uHorizon, uNadir, pow(clamp(-h, 0.0, 1.0), 0.6));
+        float horizonBand = exp(-pow(h * 6.0, 2.0));
+        col += uGlow * horizonBand * 0.014;
         gl_FragColor = vec4(col, 1.0);
       }
     `,
@@ -41,17 +41,18 @@ export function createSkyDomeMaterial(): THREE.ShaderMaterial {
 }
 
 /**
- * Custom GLSL Fresnel plasma shader for the central MD-X4 / HyperCore sovereign core.
+ * Architectural semi-translucent optical shell for the central MD-X4 / HyperCore hub.
+ * Uses NormalBlending to keep internal brushed-gold crystal & rings razor sharp.
  */
 export function createFresnelCoreMaterial(): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
-    blending: THREE.AdditiveBlending,
+    blending: THREE.NormalBlending,
     uniforms: {
       uTime: { value: 0 },
-      uColorInner: { value: new THREE.Color(0xf6d388) },
-      uColorRim: { value: new THREE.Color(0x2dd4bf) },
+      uColorInner: { value: new THREE.Color(0x94a3b8) },
+      uColorRim: { value: new THREE.Color(0xd4a853) },
     },
     vertexShader: /* glsl */ `
       varying vec3 vNormal;
@@ -74,19 +75,19 @@ export function createFresnelCoreMaterial(): THREE.ShaderMaterial {
       varying vec3 vLocalPos;
       void main() {
         vec3 V = normalize(vViewPos);
-        float fresnel = pow(1.0 - max(dot(normalize(vNormal), V), 0.0), 2.35);
-        float scan = 0.5 + 0.5 * sin(vLocalPos.y * 14.0 - uTime * 3.2);
-        float band = 0.65 + 0.35 * sin(vLocalPos.x * 7.0 + vLocalPos.z * 7.0 + uTime * 1.8);
-        vec3 col = mix(uColorInner, uColorRim, clamp(fresnel * 1.15, 0.0, 1.0));
-        float alpha = clamp(0.18 + fresnel * 0.85 + scan * 0.14, 0.0, 0.95);
-        gl_FragColor = vec4(col * (1.1 + 0.35 * band), alpha);
+        float fresnel = pow(1.0 - max(dot(normalize(vNormal), V), 0.0), 2.8);
+        float latLine = smoothstep(0.92, 1.0, abs(sin(vLocalPos.y * 9.0)));
+        vec3 col = mix(uColorInner * 0.35, uColorRim * 0.92, clamp(fresnel * 1.1, 0.0, 1.0));
+        float alpha = clamp(0.06 + fresnel * 0.36 + latLine * 0.05, 0.0, 0.48);
+        gl_FragColor = vec4(col, alpha);
       }
     `,
   });
 }
 
 /**
- * Custom GLSL flowing optical fiber shader for every curved conduit connecting the ecosystem.
+ * Precision fiber-optic conduit shader with crisp silhouette, restrained pulse,
+ * and uDim isolation uniform so selected causal chains stand out cleanly.
  */
 export function createConduitShaderMaterial(
   hexColor: number,
@@ -96,7 +97,7 @@ export function createConduitShaderMaterial(
   return new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
-    blending: THREE.AdditiveBlending,
+    blending: THREE.NormalBlending,
     uniforms: {
       uTime: { value: 0 },
       uColor: { value: new THREE.Color(hexColor) },
@@ -104,6 +105,7 @@ export function createConduitShaderMaterial(
       uOpacity: { value: baseOpacity },
       uBlocked: { value: 0 },
       uBoosted: { value: 0 },
+      uDim: { value: 0 },
     },
     vertexShader: /* glsl */ `
       varying vec2 vUv;
@@ -124,49 +126,49 @@ export function createConduitShaderMaterial(
       uniform float uOpacity;
       uniform float uBlocked;
       uniform float uBoosted;
+      uniform float uDim;
       varying vec2 vUv;
       varying vec3 vNormal;
       varying vec3 vViewPos;
       void main() {
-        // Core tube softness (bright spine, softer edges)
         float facing = abs(dot(normalize(vNormal), normalize(vViewPos)));
-        float coreMask = pow(facing, 0.65);
+        float coreMask = pow(facing, 0.45);
 
-        // Two traveling harmonic energy pulses along vUv.x
-        float flow1 = fract(vUv.x * 2.0 - uTime * uSpeed);
-        float pulse1 = exp(-pow((flow1 - 0.5) * 6.0, 2.0));
+        // Clean directional traveling pulse (no harsh neon washout)
+        float flow1 = fract(vUv.x * 1.5 - uTime * uSpeed * 0.8);
+        float pulse1 = exp(-pow((flow1 - 0.5) * 9.0, 2.0));
 
-        float flow2 = fract(vUv.x * 3.0 - uTime * (uSpeed * 0.65) + 0.35);
-        float pulse2 = exp(-pow((flow2 - 0.5) * 8.0, 2.0)) * 0.55;
+        float baseLine = 0.42 + 0.22 * uBoosted;
+        float energy = baseLine + pulse1 * (1.0 - uBlocked) * (0.42 + 0.35 * uBoosted);
 
-        float baseLine = 0.28 + 0.12 * uBoosted;
-        float energy = baseLine + (pulse1 + pulse2) * (1.0 - uBlocked) * (0.95 + 0.85 * uBoosted);
-
-        // Blocked strobe/dash warning
-        float dash = step(0.45, fract(vUv.x * 16.0));
-        float strobe = 0.55 + 0.45 * sin(uTime * 8.0);
-        float blockedEnergy = (0.35 + 0.65 * dash) * strobe * 1.15;
+        // Blocked dashed warning marker (calm steady cadence)
+        float dash = step(0.42, fract(vUv.x * 18.0));
+        float pulseWarn = 0.72 + 0.28 * sin(uTime * 4.5);
+        float blockedEnergy = (0.28 + 0.68 * dash) * pulseWarn;
 
         float finalEnergy = mix(energy, blockedEnergy, uBlocked);
-        vec3 col = mix(uColor, vec3(1.0, 0.96, 0.88), clamp(pulse1 * 0.55 * (1.0 - uBlocked), 0.0, 1.0));
-        float alpha = clamp(coreMask * uOpacity * finalEnergy, 0.0, 0.98);
-        gl_FragColor = vec4(col * (1.0 + pulse1 * 0.65 + uBoosted * 0.4), alpha);
+        float dimFactor = mix(1.0, 0.11, clamp(uDim, 0.0, 1.0));
+        float boostLift = 1.0 + uBoosted * 0.2;
+
+        vec3 baseCol = mix(uColor * 0.82, mix(uColor, vec3(0.95, 0.92, 0.84), 0.38), pulse1 * (1.0 - uBlocked));
+        float alpha = clamp(coreMask * uOpacity * finalEnergy * boostLift * dimFactor, 0.0, 0.92);
+        gl_FragColor = vec4(baseCol, alpha);
       }
     `,
   });
 }
 
 /**
- * Grounded radial glow ring beneath each Federation tower on the machined deck.
+ * Precision etched concentric ring marker beneath each Federation tower on the deck.
  */
 export function createGroundPoolMaterial(hexColor: number): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
-    blending: THREE.AdditiveBlending,
+    blending: THREE.NormalBlending,
     uniforms: {
       uColor: { value: new THREE.Color(hexColor) },
-      uIntensity: { value: 0.72 },
+      uIntensity: { value: 0.42 },
     },
     vertexShader: /* glsl */ `
       varying vec2 vUv;
@@ -181,10 +183,13 @@ export function createGroundPoolMaterial(hexColor: number): THREE.ShaderMaterial
       varying vec2 vUv;
       void main() {
         float d = length(vUv - 0.5) * 2.0;
-        float glow = exp(-d * d * 4.2);
-        float ring = exp(-pow((d - 0.62) * 14.0, 2.0)) * 0.65;
-        float alpha = clamp((glow * 0.48 + ring * 0.5) * uIntensity, 0.0, 0.85);
-        gl_FragColor = vec4(uColor * 1.15, alpha);
+        float shadowDisc = smoothstep(0.68, 0.0, d) * 0.28;
+        float ringOuter = exp(-pow((d - 0.66) * 32.0, 2.0)) * 0.85;
+        float ringInner = exp(-pow((d - 0.44) * 38.0, 2.0)) * 0.35;
+        float ringAlpha = (ringOuter + ringInner) * uIntensity;
+        vec3 col = mix(vec3(0.02, 0.03, 0.04), uColor * 0.9, clamp(ringAlpha * 2.2, 0.0, 1.0));
+        float alpha = clamp(shadowDisc + ringAlpha, 0.0, 0.42);
+        gl_FragColor = vec4(col, alpha);
       }
     `,
   });

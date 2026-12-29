@@ -69,6 +69,18 @@ export interface LiveEconomyEntry {
   receiptId: string;
 }
 
+export interface LiveIsabellaGovernanceCheck {
+  tupleId: string;
+  skillId: string;
+  autonomyLevel: 'L0' | 'L1' | 'L2' | 'L3' | 'L4' | 'L5';
+  tupleStatus: 'ALLOWED' | 'PENDING_HUMAN' | 'DENIED';
+  violations: string[];
+  quarantineVerdict: 'ALLOW' | 'REVIEW_REQUIRED' | 'QUARANTINE';
+  quarantineReasons: string[];
+  eoctId: string;
+  checkedAt: string;
+}
+
 export interface LiveIsabellaProposal {
   id: string;
   creadoIso: string;
@@ -90,6 +102,7 @@ export interface LiveIsabellaProposal {
   tipoAccion?: 'expediente' | 'alerta';
   nivelAlerta?: 'info' | 'atencion' | 'critica';
   receiptId: string | null;
+  gobernanza?: LiveIsabellaGovernanceCheck;
 }
 
 export interface LiveIsabellaToolTrace {
@@ -107,6 +120,7 @@ export interface LiveIsabellaChatMessage {
   herramientasUsadas: LiveIsabellaToolTrace[];
   propuestaGeneradaId: string | null;
   receiptId: string | null;
+  gobernanza?: LiveIsabellaGovernanceCheck;
 }
 
 export interface LivePipelineTraceStep {
@@ -308,5 +322,13 @@ export const kernelApi = {
     apiJson<{ entry: LiveEconomyEntry; state: LiveKernelState }>('/api/rdm/economia', {
       method: 'POST',
       body: JSON.stringify(params),
+    }),
+
+  getUnifiedBackupUrl: () => '/api/system/backup',
+
+  restoreUnifiedBackup: (bundle: Record<string, unknown>) =>
+    apiJson<{ ok: boolean; restoredAt: string; state: LiveKernelState }>('/api/system/restore', {
+      method: 'POST',
+      body: JSON.stringify(bundle),
     }),
 };

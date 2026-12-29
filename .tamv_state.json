@@ -1,6 +1,6 @@
 {
   "bootIso": "2026-12-27T06:01:24.302Z",
-  "ultimaActualizacionIso": "2026-12-27T06:43:32.961Z",
+  "ultimaActualizacionIso": "2026-12-28T06:49:24.152Z",
   "consentimientoGlobalML": true,
   "modoIsla": false,
   "nodos": [
@@ -593,6 +593,132 @@
       "prevHash": "235370774ff8046fd40cf0f726c683739e6dcb9ef7a9d9aa8e244dc5f4bc5b59",
       "hash": "ff25c3a2133db1256684d2b872ff620f2aacf718b622f7db48f945436aa82904",
       "hmac": "cd697d882bd42eca5a086eda61a6add66f4a67b2098fbaaad718fca945e3d5dc"
+    },
+    {
+      "index": 35,
+      "id": "BPI-MY6QK7YT-6CC0",
+      "timestamp": "2026-12-28T03:47:00.053Z",
+      "actor": "PAT Linear Algebra Verifier",
+      "federation": "F4",
+      "action": "desarrollo:pat_verified_pass",
+      "kind": "gobernanza",
+      "payloadSummary": "PAT vectors tamv-pat-vectors-1: ridge=4.149e-7, procrustes=0.000001814, retrieval=true",
+      "parentReceiptId": "BPI-MY5HFEU9-8E5B",
+      "prevHash": "ff25c3a2133db1256684d2b872ff620f2aacf718b622f7db48f945436aa82904",
+      "hash": "1a1e19ae51f06083acc5708a9890732da4faf98155bdc3f67d16d103b064f65d",
+      "hmac": "d735a2d929fde0fd2617ec4459d5bc7e4538d4dd1c86c8bf002824e35c6e74bc"
+    },
+    {
+      "index": 36,
+      "id": "BPI-MY6QK7ZE-6EC6",
+      "timestamp": "2026-12-28T03:47:00.074Z",
+      "actor": "TAMV Agent <agent@tamv.local>",
+      "federation": "F1",
+      "action": "desarrollo:quarantine:quarantine",
+      "kind": "gobernanza",
+      "payloadSummary": "Quarantine QUARANTINE sobre services/isabella/kernel.ts (2 patrones).",
+      "parentReceiptId": "BPI-MY6QK7YT-6CC0",
+      "prevHash": "1a1e19ae51f06083acc5708a9890732da4faf98155bdc3f67d16d103b064f65d",
+      "hash": "54026ce65ce64ee1aa589873624b822cc809ae90644b443459ef745cfe532dc5",
+      "hmac": "5dbdf829be0a9ddd071cbafc791a4f119e9587211a6d8acd6931638020ee1a27"
+    },
+    {
+      "index": 37,
+      "id": "BPI-MY6QK7ZS-A8D7",
+      "timestamp": "2026-12-28T03:47:00.088Z",
+      "actor": "OsoPanda1 <ecastillotrejo1983@gmail.com>",
+      "federation": "F1",
+      "action": "desarrollo:quarantine:allow",
+      "kind": "gobernanza",
+      "payloadSummary": "Quarantine ALLOW sobre docs/README.md (0 patrones).",
+      "parentReceiptId": "BPI-MY6QK7ZE-6EC6",
+      "prevHash": "54026ce65ce64ee1aa589873624b822cc809ae90644b443459ef745cfe532dc5",
+      "hash": "c115b2f34578d82b80f79b2f2fab8e7276b4aaff425f08ba5e58794a29e9d186",
+      "hmac": "6af0fefd459a882cf31bcbb7834e454f90720daf2937e1f55812b1cb0018f4ca"
+    },
+    {
+      "index": 38,
+      "id": "BPI-MY6QSJAR-1944",
+      "timestamp": "2026-12-28T03:53:27.987Z",
+      "actor": "did:tamv:smoke_creator",
+      "federation": "F5",
+      "action": "gov:fairsplit_recorded",
+      "kind": "economia",
+      "payloadSummary": "FairSplit 75/25 · $1 MXN · Proyecto colaborativo · MSR MSR-MY6QSJAQ-6095",
+      "parentReceiptId": "BPI-MY6QK7ZS-A8D7",
+      "prevHash": "c115b2f34578d82b80f79b2f2fab8e7276b4aaff425f08ba5e58794a29e9d186",
+      "hash": "d9b53d90c07a2df23f9ebdd75d2406e7a5e1661f597baa56b905f20930dd33d2",
+      "hmac": "f8f76f3b9d51ef732d48a66454460d09085b22fe5a29fe77c6fe10870e67bce2"
+    },
+    {
+      "index": 39,
+      "id": "BPI-MY6QSSN5-EB5B",
+      "timestamp": "2026-12-28T03:53:40.097Z",
+      "actor": "did:tamv:smoke_creator",
+      "federation": "F5",
+      "action": "gov:fairsplit_recorded",
+      "kind": "economia",
+      "payloadSummary": "FairSplit 75/25 · $1 MXN · Proyecto colaborativo · MSR MSR-MY6QSSN4-0E04",
+      "parentReceiptId": "BPI-MY6QSJAR-1944",
+      "prevHash": "d9b53d90c07a2df23f9ebdd75d2406e7a5e1661f597baa56b905f20930dd33d2",
+      "hash": "d7747776ebc2cb7f6fff8513c8bbf07f4c988d2b3a130e70e620fe4410e12ff7",
+      "hmac": "f3b724ed017cb37910158539d83f2aaae9c16db7083005e5111ece39ec212fda"
+    },
+    {
+      "index": 40,
+      "id": "BPI-MY6QT0T9-D03D",
+      "timestamp": "2026-12-28T03:53:50.685Z",
+      "actor": "did:tamv:smoke_creator",
+      "federation": "F5",
+      "action": "gov:fairsplit_recorded",
+      "kind": "economia",
+      "payloadSummary": "FairSplit 75/25 · $1,000 MXN · Smoke Test FairSplit · MSR MSR-MY6QT0T8-628C",
+      "parentReceiptId": "BPI-MY6QSSN5-EB5B",
+      "prevHash": "d7747776ebc2cb7f6fff8513c8bbf07f4c988d2b3a130e70e620fe4410e12ff7",
+      "hash": "b86bf477295f83e5f9a3cc36c0044d49b1cece61e0198242890f3eb61cfd388a",
+      "hmac": "4a281261d7f0c99554a52a0048775607e04ed4d0fe463cd45e3876744f57b4a1"
+    },
+    {
+      "index": 41,
+      "id": "BPI-MY6QWMIX-4A2F",
+      "timestamp": "2026-12-28T03:56:38.793Z",
+      "actor": "Isabella AI (gemini-helium)",
+      "federation": "F1",
+      "action": "isabella:proponer",
+      "kind": "isabella",
+      "payloadSummary": "Propuesta en espera HITL [ALLOWED · Q:QUARANTINE]: Propuesta de alerta por mantenimiento preventivo de red en Real del Monte",
+      "parentReceiptId": "BPI-MY6QT0T9-D03D",
+      "prevHash": "b86bf477295f83e5f9a3cc36c0044d49b1cece61e0198242890f3eb61cfd388a",
+      "hash": "6b0d68ebc05327f997e9444bfad0b52c3ce94d9e333099cd7ae8aab395f2a5d6",
+      "hmac": "a1e4929f7ba5decea9263b955f1445e8210b59a77618c9a7090cda11b550abba"
+    },
+    {
+      "index": 42,
+      "id": "BPI-MY6QZUFO-D324",
+      "timestamp": "2026-12-28T03:59:09.012Z",
+      "actor": "Operador TAMV",
+      "federation": "F6",
+      "action": "sistema:respaldo_restaurado",
+      "kind": "gobernanza",
+      "payloadSummary": "Respaldo unificado restaurado (BookPI=42, tuplas=2, claims=3, MSR=5, AIREP=1).",
+      "parentReceiptId": "BPI-MY6QWMIX-4A2F",
+      "prevHash": "6b0d68ebc05327f997e9444bfad0b52c3ce94d9e333099cd7ae8aab395f2a5d6",
+      "hash": "833475dfe339837e8856b9807ea4778225446e11f75f72a8da030e040c92801c",
+      "hmac": "49d90723b4fcb5e70b6a6c45b14302e7d29a560af1ceff7f4715b7e684de5e32"
+    },
+    {
+      "index": 43,
+      "id": "BPI-MY6X2SHK-5DC8",
+      "timestamp": "2026-12-28T06:49:24.152Z",
+      "actor": "Operador TAMV",
+      "federation": "F6",
+      "action": "sistema:respaldo_restaurado",
+      "kind": "gobernanza",
+      "payloadSummary": "Respaldo unificado restaurado (BookPI=43, tuplas=2, claims=3, MSR=5, AIREP=1, TOIP=2).",
+      "parentReceiptId": "BPI-MY6QZUFO-D324",
+      "prevHash": "833475dfe339837e8856b9807ea4778225446e11f75f72a8da030e040c92801c",
+      "hash": "9254ac31a8850afe3239282083a69156d1583116483c7fbc4ae2797331b774ff",
+      "hmac": "1fc5e084e6179c971a4d9d36e7d3003ab120c193893305fc661ed4fd177c253f"
     }
   ],
   "expedientes": [
@@ -660,7 +786,48 @@
       "receiptId": "BPI-MY5FX7PS-BC01"
     }
   ],
-  "propuestasIsabella": [],
+  "propuestasIsabella": [
+    {
+      "id": "ISA-MY6QWMIX-DA44",
+      "creadoIso": "2026-12-28T03:56:38.793Z",
+      "promptOriginalRedactado": "Crear propuesta de alerta sobre mantenimiento preventivo de red local en Real del Monte",
+      "piiDetectada": [],
+      "consentimientoML": true,
+      "modelo": "gemini-helium",
+      "titulo": "Propuesta de alerta por mantenimiento preventivo de red en Real del Monte",
+      "resumen": "Se propone emitir un aviso preventivo para informar a los nodos y personas usuarias de Real del Monte sobre la ventana programada de mantenimiento de la red local. La propuesta contempla criterios de comunicación escalonada, verificación de conectividad alterna y registro auditable de la notificación. Ninguna alerta será enviada ni se aplicará cambio técnico hasta contar con la aprobación humana correspondiente.",
+      "federacionObjetivo": "F3",
+      "riesgo": "medio",
+      "pasosPropuestos": [
+        "Confirmar con el equipo técnico local la fecha, horario de inicio, duración estimada y nodos de Real del Monte incluidos en el mantenimiento preventivo.",
+        "Redactar y someter a revisión humana el borrador de la alerta sin datos personales, especificando servicios potencialmente afectados y canales de reporte.",
+        "Verificar la disponibilidad de un mecanismo de comunicación alterno y preparar el mensaje de cierre para confirmar el restablecimiento nominal del enlace.",
+        "Registrar la decisión de aprobación, marca temporal, versión del aviso y resultados de verificación posterior en la bitácora auditable de gobernanza."
+      ],
+      "advertencias": [
+        "Esta salida es únicamente una propuesta revisable: no programa mantenimiento, no modifica la red local ni emite alertas automáticas sin autorización humana explícita.",
+        "La asignación a la federación objetivo F3 y los detalles técnicos de la ventana operativa deben validarse contra el catálogo interno vigente y la coordinación local de Real del Monte."
+      ],
+      "estadoHitl": "pendiente",
+      "revisor": null,
+      "resueltaIso": null,
+      "expedienteGeneradoId": null,
+      "receiptId": "BPI-MY6QWMIX-4A2F",
+      "gobernanza": {
+        "tupleId": "TUP-MY6QWMIS-4D86",
+        "skillId": "SK-CONTENT",
+        "autonomyLevel": "L2",
+        "tupleStatus": "ALLOWED",
+        "violations": [],
+        "quarantineVerdict": "QUARANTINE",
+        "quarantineReasons": [
+          "Autor desconocido (fail-closed-review): enviado a cuarentena."
+        ],
+        "eoctId": "EOCT-MY6QWMIT-DEB9",
+        "checkedAt": "2026-12-28T03:56:38.793Z"
+      }
+    }
+  ],
   "ejecuciones": [],
   "chatIsabella": []
 }
